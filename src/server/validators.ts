@@ -4,6 +4,50 @@ import { apiError } from '@/server/http';
 const DATE_REGEX = /^\d{4}-\d{2}-\d{2}$/;
 const TIME_REGEX = /^(?:[01]\d|2[0-3]):[0-5]\d$/;
 const END_TIME_REGEX = /^(?:(?:[01]\d|2[0-3]):[0-5]\d|24:00)$/;
+const CODE_REGEX = /^[A-Z0-9_]{2,64}$/;
+
+export const screenZoneSchema = z.string().trim().min(1).max(64);
+export const screenLayoutModeSchema = z.string().trim().min(1).max(64);
+export const mediaFitModeSchema = z.enum(['COVER', 'CONTAIN']);
+
+export const layoutZoneInputSchema = z.object({
+  id: z.string().uuid().optional(),
+  code: z
+    .string()
+    .trim()
+    .min(2, 'Kode zona minimal 2 karakter')
+    .max(64)
+    .transform((s) => s.toUpperCase().replace(/[^A-Z0-9_]+/g, '_'))
+    .refine((s) => CODE_REGEX.test(s), 'Kode zona hanya huruf kapital, angka, dan underscore'),
+  label: z.string().trim().min(1, 'Label zona wajib diisi').max(120),
+  x: z.number().int().min(0),
+  y: z.number().int().min(0),
+  width: z.number().int().min(64).max(7680),
+  height: z.number().int().min(64).max(7680),
+  sortOrder: z.number().int().min(0).optional(),
+});
+
+export const upsertScreenLayoutSchema = z.object({
+  code: z
+    .string()
+    .trim()
+    .min(2)
+    .max(64)
+    .transform((s) => s.toUpperCase().replace(/[^A-Z0-9_]+/g, '_'))
+    .optional(),
+  name: z.string().trim().min(1, 'Nama layout wajib diisi').max(140),
+  description: z.string().trim().max(300).nullable().optional(),
+  canvasWidth: z.number().int().min(240).max(7680),
+  canvasHeight: z.number().int().min(240).max(7680),
+  zones: z.array(layoutZoneInputSchema).min(1, 'Minimal 1 zona dalam layout'),
+});
+
+export const imageCropSchema = z.object({
+  x: z.number().int().min(0),
+  y: z.number().int().min(0),
+  width: z.number().int().min(1).max(10_000),
+  height: z.number().int().min(1).max(10_000),
+});
 
 export const loginSchema = z.object({
   email: z.string().trim().email('Format email tidak valid'),
@@ -11,7 +55,7 @@ export const loginSchema = z.object({
 });
 
 export const upsertPlaylistSchema = z.object({
-  name: z.string().trim().min(1, 'Nama playlist wajib diisi').max(120),
+  name: z.string().trim().min(1, 'Nama playlist wajib diisi').max(140),
   description: z.string().trim().max(500).nullable().optional(),
   isActive: z.boolean().optional().default(true),
   items: z.array(
@@ -24,27 +68,58 @@ export const upsertPlaylistSchema = z.object({
   ),
 });
 
+const scheduleTimingFields = {
+  deviceId: z.string().uuid('deviceId harus berupa UUID').nullable(),
+  startDate: z.string().regex(DATE_REGEX, 'Format tanggal mulai harus YYYY-MM-DD'),
+  endDate: z
+    .string()
+    .regex(DATE_REGEX, 'Format tanggal selesai harus YYYY-MM-DD')
+    .nullable(),
+  daysOfWeek: z
+    .array(z.number().int().min(0).max(6))
+    .min(1, 'Minimal pilih 1 hari'),
+  startTime: z.string().regex(TIME_REGEX, 'Format jam mulai harus HH:mm'),
+  endTime: z.string().regex(END_TIME_REGEX, 'Format jam selesai harus HH:mm atau 24:00'),
+  priority: z.number().int().min(1).max(100).default(50),
+  isActive: z.boolean().default(true),
+};
+
 export const upsertScheduleSchema = z
   .object({
-    name: z.string().trim().min(1, 'Nama jadwal wajib diisi').max(120),
+    name: z.string().trim().min(1, 'Nama jadwal wajib diisi').max(160),
     playlistId: z.string().uuid('playlistId harus berupa UUID'),
-    deviceId: z.string().uuid('deviceId harus berupa UUID').nullable(),
-    startDate: z.string().regex(DATE_REGEX, 'Format tanggal mulai harus YYYY-MM-DD'),
-    endDate: z
-      .string()
-      .regex(DATE_REGEX, 'Format tanggal selesai harus YYYY-MM-DD')
-      .nullable(),
-    daysOfWeek: z
-      .array(z.number().int().min(0).max(6))
-      .min(1, 'Minimal pilih 1 hari'),
-    startTime: z.string().regex(TIME_REGEX, 'Format jam mulai harus HH:mm'),
-    endTime: z.string().regex(END_TIME_REGEX, 'Format jam selesai harus HH:mm atau 24:00'),
-    priority: z.number().int().min(1).max(100).default(50),
-    isActive: z.boolean().default(true),
+    zoneId: z.string().uuid('zoneId harus berupa UUID').optional(),
+    zone: screenZoneSchema.optional(),
+    ...scheduleTimingFields,
+  })
+  .refine((data) => Boolean(data.zoneId || data.zone), {
+    message: 'zoneId atau kode zone wajib dipilih',
+    path: ['zoneId'],
   })
   .refine((data) => data.startTime < data.endTime, {
     message: 'Jam selesai harus lebih besar dari jam mulai',
     path: ['endTime'],
+  })
+  .refine((data) => !data.endDate || data.startDate <= data.endDate, {
+    message: 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai',
+    path: ['endDate'],
+  });
+
+export const upsertGreenSpeedSchema = z
+  .object({
+    title: z.string().trim().min(1, 'Judul wajib diisi').max(120).default('Green Speed'),
+    speedText: z.string().trim().min(1, 'Teks green speed wajib diisi').max(120),
+    notes: z.string().trim().max(300).nullable().optional(),
+    measuredAt: z.string().datetime({ message: 'measuredAt harus format ISO datetime yang valid' }),
+    ...scheduleTimingFields,
+  })
+  .refine((data) => data.startTime < data.endTime, {
+    message: 'Jam selesai harus lebih besar dari jam mulai',
+    path: ['endTime'],
+  })
+  .refine((data) => !data.endDate || data.startDate <= data.endDate, {
+    message: 'Tanggal selesai tidak boleh lebih awal dari tanggal mulai',
+    path: ['endDate'],
   });
 
 export const pairingRequestSchema = z.object({
@@ -54,7 +129,17 @@ export const pairingRequestSchema = z.object({
 export const claimPairingCodeSchema = z.object({
   pairingCode: z.string().trim().regex(/^\d{6}$/, 'Kode pairing harus 6 digit angka'),
   name: z.string().trim().min(1, 'Nama TV wajib diisi').max(120),
-  location: z.string().trim().max(200).optional(),
+  location: z.string().trim().max(160).optional(),
+  layoutId: z.string().uuid().optional(),
+  layoutMode: screenLayoutModeSchema.optional(),
+  fallbackPlaylistId: z.string().uuid().nullable().optional(),
+});
+
+export const updateDeviceSchema = z.object({
+  name: z.string().trim().min(1).max(120).optional(),
+  location: z.string().trim().max(160).nullable().optional(),
+  layoutId: z.string().uuid().optional(),
+  layoutMode: screenLayoutModeSchema.optional(),
   fallbackPlaylistId: z.string().uuid().nullable().optional(),
 });
 
@@ -78,7 +163,7 @@ export const heartbeatSchema = z.object({
 
 export const deviceLogItemSchema = z.object({
   level: z.enum(['INFO', 'WARN', 'ERROR']),
-  eventType: z.string().trim().min(1).max(80),
+  eventType: z.string().trim().min(1).max(64),
   message: z.string().trim().min(1).max(1000),
   metadata: z.record(z.string(), z.unknown()).optional(),
 });

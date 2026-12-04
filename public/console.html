@@ -1,0 +1,1354 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SignaFlow — Backend Console (HTML/CSS/JS)</title>
+  <style>
+    :root {
+      --bg: #0c0f14;
+      --card: #151a22;
+      --border: #252d3a;
+      --text: #e8edf5;
+      --muted: #93a0b4;
+      --accent: #34d399;
+      --warn: #fbbf24;
+      --danger: #f87171;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.45;
+    }
+    header {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      padding: 14px 20px;
+      border-bottom: 1px solid var(--border);
+      background: #10141b;
+      position: sticky;
+      top: 0;
+      z-index: 10;
+    }
+    header h1 { margin: 0; font-size: 18px; }
+    main { max-width: 1200px; margin: 0 auto; padding: 20px; }
+    .card {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 16px;
+      margin-bottom: 16px;
+    }
+    .tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+    .tab-btn {
+      background: var(--card);
+      color: var(--muted);
+      border: 1px solid var(--border);
+      padding: 8px 14px;
+      border-radius: 8px;
+      cursor: pointer;
+      font-weight: 600;
+    }
+    .tab-btn.active {
+      background: var(--accent);
+      color: #08120e;
+      border-color: var(--accent);
+    }
+    .grid-2 { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 16px; }
+    label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+    input, select, textarea {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #0d1117;
+      color: var(--text);
+      font-size: 14px;
+    }
+    button {
+      padding: 8px 14px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: #1f2733;
+      color: var(--text);
+      cursor: pointer;
+      font-weight: 600;
+    }
+    button.primary { background: var(--accent); color: #06140f; border-color: var(--accent); }
+    button.danger { background: rgba(248, 113, 113, 0.15); color: var(--danger); border-color: rgba(248, 113, 113, 0.4); }
+    button:disabled { opacity: 0.5; cursor: not-allowed; }
+    table { width: 100%; border-collapse: collapse; font-size: 13px; }
+    th, td {
+      text-align: left;
+      padding: 10px 8px;
+      border-bottom: 1px solid var(--border);
+      vertical-align: top;
+    }
+    th { color: var(--muted); font-weight: 600; font-size: 12px; text-transform: uppercase; }
+    .badge {
+      display: inline-block;
+      padding: 2px 8px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 700;
+      background: #232c3b;
+      color: var(--text);
+    }
+    .badge.ok { background: rgba(52, 211, 153, 0.18); color: var(--accent); }
+    .badge.warn { background: rgba(251, 191, 36, 0.18); color: var(--warn); }
+    .badge.err { background: rgba(248, 113, 113, 0.18); color: var(--danger); }
+    .warning-box {
+      margin-top: 10px;
+      padding: 10px;
+      border-radius: 8px;
+      background: rgba(251, 191, 36, 0.12);
+      border: 1px solid rgba(251, 191, 36, 0.4);
+      color: #fde68a;
+      font-size: 13px;
+    }
+    .preview-stage {
+      background: #07090d;
+      border: 1px dashed var(--border);
+      border-radius: 8px;
+      padding: 12px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .crop-container {
+      position: relative;
+      display: inline-block;
+      max-width: 100%;
+      overflow: hidden;
+      border: 1px solid var(--border);
+      user-select: none;
+    }
+    .crop-container img, .crop-container video {
+      display: block;
+      max-width: 100%;
+      max-height: 360px;
+    }
+    .crop-box {
+      position: absolute;
+      border: 2px solid var(--accent);
+      box-shadow: 0 0 0 9999px rgba(0, 0, 0, 0.55);
+      cursor: move;
+      touch-action: none;
+    }
+    .hidden { display: none !important; }
+    .row-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+    .muted { color: var(--muted); font-size: 12px; }
+    #toast {
+      position: fixed;
+      right: 16px;
+      bottom: 16px;
+      padding: 10px 14px;
+      border-radius: 8px;
+      background: #1b2430;
+      border: 1px solid var(--border);
+      z-index: 99;
+      display: none;
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div>
+      <h1>SignaFlow Backend Console</h1>
+      <span class="muted">HTML/CSS/JS Sederhana untuk Tes Semua Endpoint Backend</span>
+    </div>
+    <div id="user-bar" class="hidden" style="display:flex;align-items:center;gap:10px;">
+      <span id="user-email" class="muted"></span>
+      <a href="/kiosk.html" target="_blank"><button type="button">Buka Kiosk 9:16</button></a>
+      <button type="button" onclick="logout()">Logout</button>
+    </div>
+  </header>
+
+  <main>
+    <!-- LOGIN SECTION -->
+    <section id="login-section" class="card" style="max-width:420px;margin:40px auto;">
+      <h2 style="margin-top:0;">Login Admin / Operator</h2>
+      <div style="display:flex;gap:8px;margin-bottom:10px;">
+        <button type="button" onclick="fillRole('admin@signaflow.local','AdminSignaFlow2026!')">Isi Akun ADMIN</button>
+        <button type="button" onclick="fillRole('operator@signaflow.local','OperatorSignaFlow2026!')">Isi Akun OPERATOR</button>
+      </div>
+      <form onsubmit="handleLogin(event)">
+        <label>Email</label>
+        <input id="login-email" type="email" value="admin@signaflow.local" required />
+        <label>Password</label>
+        <input id="login-password" type="password" value="AdminSignaFlow2026!" required />
+        <div style="margin-top:14px;">
+          <button class="primary" type="submit" style="width:100%;">Masuk</button>
+        </div>
+      </form>
+    </section>
+
+    <!-- APP SECTION -->
+    <section id="app-section" class="hidden">
+      <div class="tabs">
+        <button class="tab-btn active" onclick="switchTab('media', this)">1. Media & Preview/Crop</button>
+        <button class="tab-btn" onclick="switchTab('playlists', this)">2. Playlists & Detail</button>
+        <button class="tab-btn" onclick="switchTab('schedules', this)">3. Schedules (Zona)</button>
+        <button class="tab-btn" onclick="switchTab('greenspeed', this)">4. Green Speed Golf</button>
+        <button class="tab-btn" onclick="switchTab('devices', this)">5. Devices & Pairing</button>
+        <button class="tab-btn" onclick="switchTab('layouts', this)">6. Layouts &amp; Zones (Custom TV)</button>
+      </div>
+
+      <!-- TAB 1: MEDIA -->
+      <div id="tab-media" class="tab-panel">
+        <div class="grid-2">
+          <div class="card">
+            <h3 style="margin-top:0;">Upload Media + Aturan Ukuran</h3>
+            <form id="media-form" onsubmit="uploadMedia(event)">
+              <label>Pilih File (JPG/PNG/WebP max 25MB, MP4/WebM max 250MB)</label>
+              <input id="media-file" type="file" accept="image/jpeg,image/png,image/webp,video/mp4,video/webm" onchange="onFileSelected(event)" required />
+              <label>Judul Media</label>
+              <input id="media-title" type="text" placeholder="Promo Pagi Driving Range" />
+              <div class="grid-2" style="gap:10px;">
+                <div>
+                  <label>Target Layout / Zona</label>
+                  <select id="media-zone" onchange="updatePreviewAnalysis()">
+                    <option value="FULL">Fullscreen (1080 x 1920)</option>
+                    <option value="TOP">Split Zona Atas 1/3 (1080 x 640)</option>
+                    <option value="BOTTOM">Split Zona Bawah 2/3 (1080 x 1280)</option>
+                    <option value="TOP_HALF">Split Atas 50% (1080 x 960)</option>
+                    <option value="BOTTOM_HALF">Split Bawah 50% (1080 x 960)</option>
+                    <option value="MIDDLE">Split Tengah 1/3 (1080 x 640)</option>
+                    <option value="BOTTOM_THIRD">Split Bawah 1/3 (1080 x 640)</option>
+                    <option value="MAIN_TOP">Hero Atas 2/3 (1080 x 1280)</option>
+                    <option value="BOTTOM_LEFT">Kotak Bawah Kiri (540 x 640)</option>
+                    <option value="BOTTOM_RIGHT">Kotak Bawah Kanan (540 x 640)</option>
+                  </select>
+                </div>
+                <div>
+                  <label>Mode Tampil (Jika tidak pas)</label>
+                  <select id="media-fit" onchange="updatePreviewAnalysis()">
+                    <option value="COVER">COVER (Isi Penuh / Crop)</option>
+                    <option value="CONTAIN">CONTAIN (Utuh tanpa potong)</option>
+                  </select>
+                </div>
+              </div>
+              <label>Durasi Default (detik, untuk gambar)</label>
+              <input id="media-duration" type="number" min="1" value="10" />
+
+              <div id="image-crop-controls" class="hidden" style="margin-top:10px;">
+                <label style="display:flex;align-items:center;gap:8px;cursor:pointer;">
+                  <input id="enable-crop" type="checkbox" style="width:auto;" checked onchange="renderCropBox()" />
+                  <span>Aktifkan Crop Gambar &amp; Resize Aman ke Target Zona</span>
+                </label>
+                <div class="muted" id="crop-coords-label">Area crop: -</div>
+              </div>
+
+              <div id="preview-warnings" class="warning-box hidden"></div>
+
+              <div style="margin-top:14px;">
+                <button id="upload-btn" class="primary" type="submit">Upload Media</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <h3 style="margin-top:0;">Preview Before Upload</h3>
+            <div class="preview-stage">
+              <div id="preview-meta" class="muted">Belum ada file dipilih.</div>
+              <div id="crop-container" class="crop-container hidden">
+                <img id="preview-img" class="hidden" alt="Preview" />
+                <video id="preview-video" class="hidden" controls muted></video>
+                <div id="crop-box" class="crop-box hidden"></div>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-top:0;">Daftar Media (Table Layout)</h3>
+          <div style="overflow-x:auto;">
+            <table>
+              <thead>
+                <tr>
+                  <th>Preview</th>
+                  <th>Judul &amp; File</th>
+                  <th>Resolusi &amp; Zona</th>
+                  <th>Ukuran &amp; SHA-256</th>
+                  <th>Peringatan</th>
+                  <th>Aksi</th>
+                </tr>
+              </thead>
+              <tbody id="media-tbody"></tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+
+      <!-- TAB 2: PLAYLISTS -->
+      <div id="tab-playlists" class="tab-panel hidden">
+        <div class="grid-2">
+          <div class="card">
+            <h3 style="margin-top:0;">Buat Playlist Baru</h3>
+            <form onsubmit="createPlaylist(event)">
+              <label>Nama Playlist</label>
+              <input id="pl-name" type="text" placeholder="Promo Pagi Golf" required />
+              <label>Deskripsi</label>
+              <input id="pl-desc" type="text" placeholder="Tayang jam 06:00 - 12:00" />
+              <label>Pilih Media (Klik untuk tambah ke urutan)</label>
+              <div id="pl-media-picker" style="display:flex;flex-wrap:wrap;gap:6px;margin-top:4px;"></div>
+              <label>Susunan Item Playlist</label>
+              <div id="pl-draft-items" class="muted">Belum ada item dipilih.</div>
+              <div style="margin-top:14px;">
+                <button class="primary" type="submit">Simpan Playlist</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <h3 style="margin-top:0;">Playlist Detail</h3>
+            <div id="playlist-detail-box" class="muted">Klik tombol "Detail" pada tabel playlist di bawah.</div>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-top:0;">Daftar Playlist (Table Layout)</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Nama</th>
+                <th>Versi</th>
+                <th>Item &amp; Total Durasi</th>
+                <th>Status</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="playlists-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TAB 3: SCHEDULES -->
+      <div id="tab-schedules" class="tab-panel hidden">
+        <div class="card">
+          <h3 style="margin-top:0;">Buat Jadwal Tayang</h3>
+          <form onsubmit="createSchedule(event)" class="grid-2">
+            <div>
+              <label>Nama Jadwal</label>
+              <input id="sch-name" type="text" placeholder="Promo Pagi Zona Atas" required />
+              <label>Playlist</label>
+              <select id="sch-playlist" required></select>
+              <label>Target TV Kiosk</label>
+              <select id="sch-device"><option value="">Semua TV (Broadcast)</option></select>
+              <label>Zona Layar</label>
+              <select id="sch-zone">
+                <option value="FULL">FULL (1080x1920)</option>
+                <option value="TOP">TOP (1080x640)</option>
+                <option value="BOTTOM">BOTTOM (1080x1280)</option>
+                <option value="TOP_HALF">TOP_HALF (1080x960)</option>
+                <option value="BOTTOM_HALF">BOTTOM_HALF (1080x960)</option>
+                <option value="MIDDLE">MIDDLE (1080x640)</option>
+                <option value="BOTTOM_THIRD">BOTTOM_THIRD (1080x640)</option>
+                <option value="MAIN_TOP">MAIN_TOP (1080x1280)</option>
+                <option value="BOTTOM_LEFT">BOTTOM_LEFT (540x640)</option>
+                <option value="BOTTOM_RIGHT">BOTTOM_RIGHT (540x640)</option>
+              </select>
+            </div>
+            <div>
+              <div class="grid-2" style="gap:10px;">
+                <div><label>Tanggal Mulai</label><input id="sch-start-date" type="date" required /></div>
+                <div><label>Tanggal Selesai (opsional)</label><input id="sch-end-date" type="date" /></div>
+              </div>
+              <div class="grid-2" style="gap:10px;">
+                <div><label>Jam Mulai</label><input id="sch-start-time" type="time" value="06:00" required /></div>
+                <div><label>Jam Selesai</label><input id="sch-end-time" type="time" value="22:00" required /></div>
+              </div>
+              <label>Prioritas (1-100)</label>
+              <input id="sch-priority" type="number" min="1" max="100" value="50" required />
+              <div style="margin-top:14px;">
+                <button class="primary" type="submit">Simpan Jadwal</button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-top:0;">Daftar Jadwal (Table Layout)</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Nama</th>
+                <th>Playlist</th>
+                <th>Target &amp; Zona</th>
+                <th>Tanggal &amp; Jam</th>
+                <th>Prioritas</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="schedules-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TAB 4: GREEN SPEED GOLF -->
+      <div id="tab-greenspeed" class="tab-panel hidden">
+        <div class="card">
+          <h3 style="margin-top:0;">Input Green Speed Golf &amp; Jadwal Tampil</h3>
+          <form onsubmit="createGreenSpeed(event)" class="grid-2">
+            <div>
+              <label>Judul Label</label>
+              <input id="gs-title" type="text" value="Green Speed Today" required />
+              <label>Teks / Nilai Green Speed</label>
+              <input id="gs-speed" type="text" placeholder="10.5 ft (Fast)" required />
+              <label>Catatan Tambahan (opsional)</label>
+              <input id="gs-notes" type="text" placeholder="Kondisi rumput kering, angin tenang" />
+              <label>Waktu Pengukuran Green Speed</label>
+              <input id="gs-measured" type="datetime-local" required />
+            </div>
+            <div>
+              <label>Target TV Kiosk</label>
+              <select id="gs-device"><option value="">Semua TV (Broadcast)</option></select>
+              <div class="grid-2" style="gap:10px;">
+                <div><label>Tanggal Mulai Tampil</label><input id="gs-start-date" type="date" required /></div>
+                <div><label>Tanggal Selesai (opsional)</label><input id="gs-end-date" type="date" /></div>
+              </div>
+              <div class="grid-2" style="gap:10px;">
+                <div><label>Jam Mulai Tampil</label><input id="gs-start-time" type="time" value="06:00" required /></div>
+                <div><label>Jam Selesai Tampil</label><input id="gs-end-time" type="time" value="18:00" required /></div>
+              </div>
+              <div style="margin-top:14px;">
+                <button class="primary" type="submit">Simpan Green Speed</button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-top:0;">Daftar Green Speed Golf (Table Layout)</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Label &amp; Teks</th>
+                <th>Waktu Pengukuran</th>
+                <th>Jadwal Tampil</th>
+                <th>Target TV</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="greenspeed-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TAB 5: DEVICES -->
+      <div id="tab-devices" class="tab-panel hidden">
+        <div class="card">
+          <h3 style="margin-top:0;">Pasangkan TV Kiosk Baru (Pairing 6 Digit)</h3>
+          <form onsubmit="claimPairing(event)" class="grid-2">
+            <div>
+              <label>Kode 6 Digit dari Layar Kiosk</label>
+              <input id="pair-code" type="text" maxlength="6" placeholder="123456" required />
+              <label>Nama TV Kiosk</label>
+              <input id="pair-name" type="text" placeholder="TV Driving Range 1" required />
+            </div>
+            <div>
+              <label>Lokasi</label>
+              <input id="pair-location" type="text" placeholder="Koridor Utama Lt. 1" />
+              <div class="grid-2" style="gap:10px;">
+                <div>
+                  <label>Mode Layout Layar</label>
+                  <select id="pair-layout">
+                    <option value="FULLSCREEN">FULLSCREEN (1080x1920)</option>
+                    <option value="SPLIT_2_VERTICAL">SPLIT_2_VERTICAL (1/3 Atas + 2/3 Bawah)</option>
+                    <option value="SPLIT_2_EQUAL">SPLIT_2_EQUAL (50:50 Atas + Bawah)</option>
+                    <option value="SPLIT_3_VERTICAL">SPLIT_3_VERTICAL (3 Baris 1/3)</option>
+                    <option value="TOP_HERO_BOTTOM_2">TOP_HERO_BOTTOM_2 (Hero Atas + 2 Kotak)</option>
+                  </select>
+                </div>
+                <div>
+                  <label>Playlist Cadangan (Fallback)</label>
+                  <select id="pair-fallback"><option value="">(Tanpa Fallback)</option></select>
+                </div>
+              </div>
+              <div style="margin-top:14px;">
+                <button class="primary" type="submit">Klaim Kode Pairing</button>
+              </div>
+            </div>
+          </form>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-top:0;">Daftar TV Kiosk (Table Layout)</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Nama &amp; Lokasi</th>
+                <th>Status</th>
+                <th>Mode Layout</th>
+                <th>Fallback Playlist</th>
+                <th>Perintah Jarak Jauh</th>
+              </tr>
+            </thead>
+            <tbody id="devices-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+
+      <!-- TAB 6: DYNAMIC LAYOUTS & ZONES -->
+      <div id="tab-layouts" class="tab-panel hidden">
+        <div class="grid-2">
+          <div class="card">
+            <h3 style="margin-top:0;">Buat Layout TV Custom (Ukuran Bebas)</h3>
+            <form onsubmit="createCustomLayout(event)">
+              <label>Nama Layout</label>
+              <input id="lay-name" type="text" placeholder="TV Landscape 1920x1080 Split" required />
+              <div class="grid-2" style="gap:10px;">
+                <div><label>Lebar Layar TV (px)</label><input id="lay-w" type="number" min="240" max="7680" value="1080" required /></div>
+                <div><label>Tinggi Layar TV (px)</label><input id="lay-h" type="number" min="240" max="7680" value="1920" required /></div>
+              </div>
+              <label>Zona Awal (JSON Array: code, label, x, y, width, height — tidak boleh saling timpa)</label>
+              <textarea id="lay-zones-json" rows="4" style="font-family:monospace;font-size:12px;">[
+  { "code": "HEADER", "label": "Header Promo", "x": 0, "y": 0, "width": 1080, "height": 420 },
+  { "code": "MAIN", "label": "Konten Utama", "x": 0, "y": 420, "width": 1080, "height": 1500 }
+]</textarea>
+              <div style="margin-top:10px;">
+                <button class="primary" type="submit">Simpan Layout Baru</button>
+              </div>
+            </form>
+          </div>
+
+          <div class="card">
+            <h3 style="margin-top:0;">Tambah / Edit Zona pada Layout Terpilih</h3>
+            <label>Pilih Layout</label>
+            <select id="edit-lay-select" onchange="renderSelectedLayoutZones()"></select>
+            <div id="selected-layout-zones" style="margin-top:10px;"></div>
+            <form onsubmit="addZoneToSelectedLayout(event)" style="margin-top:12px;border-top:1px solid var(--border);padding-top:10px;">
+              <strong>+ Tambah Zona Baru (Anti Saling Timpa)</strong>
+              <div class="grid-2" style="gap:8px;">
+                <div><label>Kode Zona</label><input id="nz-code" placeholder="FOOTER" required /></div>
+                <div><label>Label</label><input id="nz-label" placeholder="Banner Bawah" required /></div>
+              </div>
+              <div class="grid-2" style="gap:8px;">
+                <div><label>X (px)</label><input id="nz-x" type="number" min="0" value="0" required /></div>
+                <div><label>Y (px)</label><input id="nz-y" type="number" min="0" value="0" required /></div>
+                <div><label>Width (px)</label><input id="nz-w" type="number" min="64" value="1080" required /></div>
+                <div><label>Height (px)</label><input id="nz-h" type="number" min="64" value="320" required /></div>
+              </div>
+              <div style="margin-top:10px;"><button class="primary" type="submit">Tambah Zona</button></div>
+            </form>
+          </div>
+        </div>
+
+        <div class="card">
+          <h3 style="margin-top:0;">Daftar Screen Layouts &amp; Ukuran TV (Table Layout)</h3>
+          <table>
+            <thead>
+              <tr>
+                <th>Nama &amp; Kode</th>
+                <th>Ukuran Layar TV</th>
+                <th>Daftar Zona</th>
+                <th>Dipakai TV</th>
+                <th>Aksi</th>
+              </tr>
+            </thead>
+            <tbody id="layouts-tbody"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <div id="toast"></div>
+
+  <script>
+    const ZONE_SPECS = {
+      FULL: { width: 1080, height: 1920, label: 'Fullscreen (1080x1920)' },
+      TOP: { width: 1080, height: 640, label: 'Split Atas 1/3 (1080x640)' },
+      BOTTOM: { width: 1080, height: 1280, label: 'Split Bawah 2/3 (1080x1280)' },
+      TOP_HALF: { width: 1080, height: 960, label: 'Split Atas 50% (1080x960)' },
+      BOTTOM_HALF: { width: 1080, height: 960, label: 'Split Bawah 50% (1080x960)' },
+      MIDDLE: { width: 1080, height: 640, label: 'Split Tengah 1/3 (1080x640)' },
+      BOTTOM_THIRD: { width: 1080, height: 640, label: 'Split Bawah 1/3 (1080x640)' },
+      MAIN_TOP: { width: 1080, height: 1280, label: 'Hero Atas 2/3 (1080x1280)' },
+      BOTTOM_LEFT: { width: 540, height: 640, label: 'Kotak Bawah Kiri (540x640)' },
+      BOTTOM_RIGHT: { width: 540, height: 640, label: 'Kotak Bawah Kanan (540x640)' },
+    };
+
+    function fillRole(email, pass) {
+      document.getElementById('login-email').value = email;
+      document.getElementById('login-password').value = pass;
+    }
+
+    const state = {
+      media: [],
+      playlists: [],
+      schedules: [],
+      greenSpeeds: [],
+      devices: [],
+      layouts: [],
+      draftItems: [],
+      previewFile: null,
+      previewMeta: null, // { type, width, height, duration }
+      cropRect: null,    // natural pixel { x, y, width, height }
+    };
+
+    function getZoneSpecByIdOrCode(val) {
+      for (const l of state.layouts) {
+        const z = l.zones.find((item) => item.id === val || item.code === val);
+        if (z) return z;
+      }
+      return ZONE_SPECS[val] || { width: 1080, height: 1920, label: 'Fullscreen (1080x1920)' };
+    }
+
+    function toast(msg, isError = false) {
+      const el = document.getElementById('toast');
+      el.textContent = msg;
+      el.style.borderColor = isError ? 'var(--danger)' : 'var(--accent)';
+      el.style.display = 'block';
+      clearTimeout(toast._t);
+      toast._t = setTimeout(() => { el.style.display = 'none'; }, 3800);
+    }
+
+    async function api(url, options = {}) {
+      const res = await fetch(url, { credentials: 'include', ...options });
+      const json = await res.json();
+      if (!json.ok) throw new Error(json.error?.message || 'Request gagal');
+      return json.data;
+    }
+
+    function initDefaultDates() {
+      const today = new Date().toISOString().slice(0, 10);
+      document.getElementById('sch-start-date').value = today;
+      document.getElementById('gs-start-date').value = today;
+      const nowLocal = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 16);
+      document.getElementById('gs-measured').value = nowLocal;
+    }
+
+    async function checkSession() {
+      try {
+        const data = await api('/api/v1/auth/me');
+        showApp(data.user);
+      } catch {
+        document.getElementById('login-section').classList.remove('hidden');
+        document.getElementById('app-section').classList.add('hidden');
+        document.getElementById('user-bar').classList.add('hidden');
+      }
+    }
+
+    async function handleLogin(e) {
+      e.preventDefault();
+      try {
+        const email = document.getElementById('login-email').value;
+        const password = document.getElementById('login-password').value;
+        const data = await api('/api/v1/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password }),
+        });
+        showApp(data.user);
+      } catch (err) {
+        toast(err.message, true);
+      }
+    }
+
+    async function logout() {
+      await api('/api/v1/auth/logout', { method: 'POST' });
+      location.reload();
+    }
+
+    function showApp(user) {
+      document.getElementById('login-section').classList.add('hidden');
+      document.getElementById('app-section').classList.remove('hidden');
+      document.getElementById('user-bar').classList.remove('hidden');
+      document.getElementById('user-email').textContent = user.email + ' (' + user.role + ')';
+      refreshAll();
+    }
+
+    function switchTab(name, btn) {
+      document.querySelectorAll('.tab-panel').forEach((el) => el.classList.add('hidden'));
+      document.querySelectorAll('.tab-btn').forEach((el) => el.classList.remove('active'));
+      document.getElementById('tab-' + name).classList.remove('hidden');
+      btn.classList.add('active');
+    }
+
+    async function refreshAll() {
+      const [m, p, s, g, d, l] = await Promise.all([
+        api('/api/v1/media'),
+        api('/api/v1/playlists'),
+        api('/api/v1/schedules'),
+        api('/api/v1/green-speeds'),
+        api('/api/v1/devices'),
+        api('/api/v1/layouts'),
+      ]);
+      state.media = m.items;
+      state.playlists = p.items;
+      state.schedules = s.items;
+      state.greenSpeeds = g.items;
+      state.devices = d.items;
+      state.layouts = l.items;
+      renderMedia();
+      renderPlaylists();
+      renderSchedules();
+      renderGreenSpeeds();
+      renderDevices();
+      renderLayouts();
+      syncSelectOptions();
+    }
+
+    function syncSelectOptions() {
+      const plOpts = state.playlists.map((p) => `<option value="${p.id}">${escapeHtml(p.name)}</option>`).join('');
+      document.getElementById('sch-playlist').innerHTML = plOpts || '<option value="">Belum ada playlist</option>';
+      document.getElementById('pair-fallback').innerHTML = '<option value="">(Tanpa Fallback)</option>' + plOpts;
+
+      const devOpts = '<option value="">Semua TV (Broadcast)</option>' +
+        state.devices.map((d) => `<option value="${d.id}">${escapeHtml(d.name)}</option>`).join('');
+      document.getElementById('sch-device').innerHTML = devOpts;
+      document.getElementById('gs-device').innerHTML = devOpts;
+
+      const layOpts = state.layouts.map((l) =>
+        `<option value="${l.id}">${escapeHtml(l.name)} (${l.canvasWidth}x${l.canvasHeight})</option>`
+      ).join('');
+      if (layOpts) {
+        document.getElementById('pair-layout').innerHTML = layOpts;
+        const editSel = document.getElementById('edit-lay-select');
+        const prev = editSel.value;
+        editSel.innerHTML = layOpts;
+        if (prev && state.layouts.some((l) => l.id === prev)) editSel.value = prev;
+        renderSelectedLayoutZones();
+      }
+
+      const zoneOpts = state.layouts.flatMap((l) =>
+        l.zones.map((z) => `<option value="${z.id}">${escapeHtml(l.code)} -> ${escapeHtml(z.label)} (${z.width}x${z.height})</option>`)
+      ).join('');
+      if (zoneOpts) {
+        document.getElementById('media-zone').innerHTML = zoneOpts;
+        document.getElementById('sch-zone').innerHTML = zoneOpts;
+      }
+
+      document.getElementById('pl-media-picker').innerHTML = state.media.map((m) =>
+        `<button type="button" onclick="addDraftItem('${m.id}')">+ ${escapeHtml(m.title)} (${m.type})</button>`
+      ).join('') || '<span class="muted">Upload media dulu.</span>';
+    }
+
+    // ---------- PREVIEW BEFORE UPLOAD + INTERACTIVE CROP ----------
+    function onFileSelected(e) {
+      const file = e.target.files?.[0];
+      state.previewFile = file || null;
+      state.previewMeta = null;
+      state.cropRect = null;
+
+      const container = document.getElementById('crop-container');
+      const img = document.getElementById('preview-img');
+      const video = document.getElementById('preview-video');
+      const cropControls = document.getElementById('image-crop-controls');
+      const cropBox = document.getElementById('crop-box');
+
+      img.classList.add('hidden');
+      video.classList.add('hidden');
+      cropBox.classList.add('hidden');
+      cropControls.classList.add('hidden');
+
+      if (!file) {
+        container.classList.add('hidden');
+        document.getElementById('preview-meta').textContent = 'Belum ada file dipilih.';
+        updatePreviewAnalysis();
+        return;
+      }
+
+      const objectUrl = URL.createObjectURL(file);
+      container.classList.remove('hidden');
+
+      if (file.type.startsWith('image/')) {
+        img.src = objectUrl;
+        img.classList.remove('hidden');
+        img.onload = () => {
+          state.previewMeta = { type: 'IMAGE', width: img.naturalWidth, height: img.naturalHeight, duration: null };
+          cropControls.classList.remove('hidden');
+          initDefaultCrop();
+          updatePreviewAnalysis();
+        };
+      } else if (file.type.startsWith('video/')) {
+        video.src = objectUrl;
+        video.classList.remove('hidden');
+        video.onloadedmetadata = () => {
+          state.previewMeta = {
+            type: 'VIDEO',
+            width: video.videoWidth,
+            height: video.videoHeight,
+            duration: Math.round(video.duration || 10),
+          };
+          if (state.previewMeta.duration > 0) {
+            document.getElementById('media-duration').value = state.previewMeta.duration;
+          }
+          updatePreviewAnalysis();
+        };
+      }
+    }
+
+    function initDefaultCrop() {
+      const meta = state.previewMeta;
+      if (!meta || meta.type !== 'IMAGE') return;
+      const zoneVal = document.getElementById('media-zone').value;
+      const spec = getZoneSpecByIdOrCode(zoneVal);
+      const targetRatio = spec.width / spec.height;
+      const imgRatio = meta.width / meta.height;
+
+      let cw, ch;
+      if (imgRatio > targetRatio) {
+        ch = meta.height;
+        cw = Math.round(ch * targetRatio);
+      } else {
+        cw = meta.width;
+        ch = Math.round(cw / targetRatio);
+      }
+      cw = Math.max(1, Math.min(cw, meta.width));
+      ch = Math.max(1, Math.min(ch, meta.height));
+      state.cropRect = {
+        x: Math.floor((meta.width - cw) / 2),
+        y: Math.floor((meta.height - ch) / 2),
+        width: cw,
+        height: ch,
+      };
+      renderCropBox();
+    }
+
+    function renderCropBox() {
+      const enabled = document.getElementById('enable-crop').checked;
+      const cropBox = document.getElementById('crop-box');
+      const img = document.getElementById('preview-img');
+      const label = document.getElementById('crop-coords-label');
+      if (!enabled || !state.cropRect || !state.previewMeta || state.previewMeta.type !== 'IMAGE') {
+        cropBox.classList.add('hidden');
+        label.textContent = 'Crop dinonaktifkan (pakai mode tampil pilihanmu).';
+        return;
+      }
+
+      const scaleX = img.clientWidth / state.previewMeta.width;
+      const scaleY = img.clientHeight / state.previewMeta.height;
+      cropBox.style.left = Math.round(state.cropRect.x * scaleX) + 'px';
+      cropBox.style.top = Math.round(state.cropRect.y * scaleY) + 'px';
+      cropBox.style.width = Math.round(state.cropRect.width * scaleX) + 'px';
+      cropBox.style.height = Math.round(state.cropRect.height * scaleY) + 'px';
+      cropBox.classList.remove('hidden');
+      label.textContent = `Area crop: ${state.cropRect.width}x${state.cropRect.height} di posisi (${state.cropRect.x}, ${state.cropRect.y}) — Geser kotak hijau di preview`;
+    }
+
+    // Drag crop box inside preview
+    (() => {
+      const cropBox = document.getElementById('crop-box');
+      let dragging = false, startX = 0, startY = 0, origX = 0, origY = 0;
+      cropBox.addEventListener('pointerdown', (ev) => {
+        if (!state.cropRect) return;
+        dragging = true;
+        startX = ev.clientX;
+        startY = ev.clientY;
+        origX = state.cropRect.x;
+        origY = state.cropRect.y;
+        cropBox.setPointerCapture(ev.pointerId);
+      });
+      cropBox.addEventListener('pointermove', (ev) => {
+        if (!dragging || !state.cropRect || !state.previewMeta) return;
+        const img = document.getElementById('preview-img');
+        const scaleX = state.previewMeta.width / img.clientWidth;
+        const scaleY = state.previewMeta.height / img.clientHeight;
+        const nextX = Math.max(0, Math.min(state.previewMeta.width - state.cropRect.width, Math.round(origX + (ev.clientX - startX) * scaleX)));
+        const nextY = Math.max(0, Math.min(state.previewMeta.height - state.cropRect.height, Math.round(origY + (ev.clientY - startY) * scaleY)));
+        state.cropRect.x = nextX;
+        state.cropRect.y = nextY;
+        renderCropBox();
+      });
+      cropBox.addEventListener('pointerup', () => { dragging = false; });
+    })();
+
+    function updatePreviewAnalysis() {
+      const warnBox = document.getElementById('preview-warnings');
+      const metaEl = document.getElementById('preview-meta');
+      if (!state.previewFile || !state.previewMeta) {
+        warnBox.classList.add('hidden');
+        return;
+      }
+
+      const zoneVal = document.getElementById('media-zone').value;
+      const spec = getZoneSpecByIdOrCode(zoneVal);
+      const { type, width, height, duration } = state.previewMeta;
+      const sizeMb = (state.previewFile.size / (1024 * 1024)).toFixed(2);
+      metaEl.textContent = `${type} • ${width}x${height} px • ${sizeMb} MB` + (duration ? ` • ${duration}s` : '');
+
+      if (type === 'IMAGE') initDefaultCrop();
+
+      const warnings = [];
+      if (width < spec.width || height < spec.height) {
+        warnings.push(`Resolusi (${width}x${height}) lebih kecil dari target ${spec.label}. Gambar/video berisiko pecah.`);
+      }
+      const ratioDiff = Math.abs((width / height) - (spec.width / spec.height)) / (spec.width / spec.height);
+      if (ratioDiff > 0.12) {
+        warnings.push(`Rasio aspek (${width}x${height}) tidak sama dengan ${spec.label}. ${type === 'IMAGE' ? 'Silakan geser kotak Crop atau pilih mode CONTAIN.' : 'Video akan menyesuaikan mode tampil di layar.'}`);
+      }
+      if (type === 'IMAGE' && state.previewFile.size > 25 * 1024 * 1024) {
+        warnings.push('Ukuran gambar melebihi batas 25 MB dan akan ditolak server.');
+      }
+      if (type === 'VIDEO' && state.previewFile.size > 250 * 1024 * 1024) {
+        warnings.push('Ukuran video melebihi batas 250 MB dan akan ditolak server.');
+      }
+
+      if (warnings.length > 0) {
+        warnBox.innerHTML = '<strong>Peringatan Ukuran / Layout:</strong><ul style="margin:4px 0 0 18px;padding:0;">' +
+          warnings.map((w) => `<li>${escapeHtml(w)}</li>`).join('') + '</ul>';
+        warnBox.classList.remove('hidden');
+      } else {
+        warnBox.classList.add('hidden');
+      }
+    }
+
+    async function uploadMedia(e) {
+      e.preventDefault();
+      if (!state.previewFile) return;
+
+      const btn = document.getElementById('upload-btn');
+      btn.disabled = true;
+      try {
+        const fd = new FormData();
+        fd.append('file', state.previewFile);
+        const title = document.getElementById('media-title').value.trim();
+        if (title) fd.append('title', title);
+        fd.append('durationSeconds', document.getElementById('media-duration').value || '10');
+        const zoneVal = document.getElementById('media-zone').value;
+        if (zoneVal.includes('-')) fd.append('targetZoneId', zoneVal);
+        else fd.append('targetZone', zoneVal);
+        fd.append('fitMode', document.getElementById('media-fit').value);
+
+        if (state.previewMeta) {
+          fd.append('reportedWidth', String(state.previewMeta.width));
+          fd.append('reportedHeight', String(state.previewMeta.height));
+        }
+
+        if (
+          state.previewMeta?.type === 'IMAGE' &&
+          document.getElementById('enable-crop').checked &&
+          state.cropRect
+        ) {
+          fd.append('crop', JSON.stringify(state.cropRect));
+          fd.append('resizeToTarget', 'true');
+        }
+
+        const data = await api('/api/v1/media', { method: 'POST', body: fd });
+        toast('Upload sukses: ' + data.asset.title);
+        document.getElementById('media-form').reset();
+        state.previewFile = null;
+        state.previewMeta = null;
+        state.cropRect = null;
+        document.getElementById('crop-container').classList.add('hidden');
+        document.getElementById('preview-warnings').classList.add('hidden');
+        document.getElementById('image-crop-controls').classList.add('hidden');
+        document.getElementById('preview-meta').textContent = 'Belum ada file dipilih.';
+        await refreshAll();
+      } catch (err) {
+        toast(err.message, true);
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function renderMedia() {
+      const tbody = document.getElementById('media-tbody');
+      tbody.innerHTML = state.media.map((m) => `
+        <tr>
+          <td>${m.type === 'IMAGE'
+            ? `<img src="${m.publicUrl}" style="width:46px;height:68px;object-fit:cover;border-radius:4px;" />`
+            : `<video src="${m.publicUrl}" style="width:46px;height:68px;object-fit:cover;border-radius:4px;" muted></video>`}</td>
+          <td><strong>${escapeHtml(m.title)}</strong><div class="muted">${escapeHtml(m.fileName)}</div></td>
+          <td><span class="badge">${m.type}</span> ${m.width}x${m.height}<div class="muted">${m.targetZone} / ${m.fitMode}</div></td>
+          <td>${(m.sizeBytes / 1024).toFixed(1)} KB<div class="muted" title="${m.checksumSha256}">${m.checksumSha256.slice(0, 12)}...</div></td>
+          <td>${(m.warnings && m.warnings.length)
+            ? `<span class="badge warn">${m.warnings.length} warning</span><div class="muted">${escapeHtml(m.warnings[0])}</div>`
+            : '<span class="badge ok">Pas</span>'}</td>
+          <td><button class="danger" onclick="deleteMedia('${m.id}')">Hapus</button></td>
+        </tr>
+      `).join('') || '<tr><td colspan="6" class="muted">Belum ada media.</td></tr>';
+    }
+
+    async function deleteMedia(id) {
+      try {
+        await api('/api/v1/media/' + id, { method: 'DELETE' });
+        toast('Media dihapus.');
+        await refreshAll();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    }
+
+    // ---------- PLAYLISTS ----------
+    function addDraftItem(mediaId) {
+      const m = state.media.find((x) => x.id === mediaId);
+      if (!m) return;
+      state.draftItems.push({
+        mediaAssetId: m.id,
+        title: m.title,
+        durationSeconds: m.durationSeconds || 10,
+        transition: 'CROSSFADE',
+      });
+      renderDraftItems();
+    }
+
+    function renderDraftItems() {
+      const el = document.getElementById('pl-draft-items');
+      if (state.draftItems.length === 0) {
+        el.textContent = 'Belum ada item dipilih.';
+        return;
+      }
+      el.innerHTML = state.draftItems.map((it, i) => `
+        <div style="display:flex;align-items:center;gap:8px;margin-top:6px;">
+          <span>#${i + 1} ${escapeHtml(it.title)}</span>
+          <input type="number" min="1" value="${it.durationSeconds}" style="width:70px;" onchange="state.draftItems[${i}].durationSeconds=Number(this.value)" />
+          <select style="width:120px;" onchange="state.draftItems[${i}].transition=this.value">
+            <option value="CROSSFADE" ${it.transition === 'CROSSFADE' ? 'selected' : ''}>CROSSFADE</option>
+            <option value="CUT" ${it.transition === 'CUT' ? 'selected' : ''}>CUT</option>
+          </select>
+          <button type="button" class="danger" onclick="state.draftItems.splice(${i},1);renderDraftItems();">x</button>
+        </div>
+      `).join('');
+    }
+
+    async function createPlaylist(e) {
+      e.preventDefault();
+      try {
+        await api('/api/v1/playlists', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: document.getElementById('pl-name').value,
+            description: document.getElementById('pl-desc').value || null,
+            items: state.draftItems.map((it, idx) => ({
+              mediaAssetId: it.mediaAssetId,
+              sortOrder: idx,
+              durationSeconds: it.durationSeconds,
+              transition: it.transition,
+            })),
+          }),
+        });
+        state.draftItems = [];
+        renderDraftItems();
+        document.getElementById('pl-name').value = '';
+        document.getElementById('pl-desc').value = '';
+        toast('Playlist dibuat.');
+        await refreshAll();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    }
+
+    function renderPlaylists() {
+      document.getElementById('playlists-tbody').innerHTML = state.playlists.map((p) => `
+        <tr>
+          <td><strong>${escapeHtml(p.name)}</strong><div class="muted">${escapeHtml(p.description || '')}</div></td>
+          <td>v${p.version}</td>
+          <td>${p.itemCount} item (${p.totalDurationSeconds} detik)</td>
+          <td>${p.isActive ? '<span class="badge ok">ACTIVE</span>' : '<span class="badge">INACTIVE</span>'}</td>
+          <td class="row-actions">
+            <button onclick="viewPlaylistDetail('${p.id}')">Detail</button>
+            <button class="danger" onclick="deletePlaylist('${p.id}')">Hapus</button>
+          </td>
+        </tr>
+      `).join('') || '<tr><td colspan="5" class="muted">Belum ada playlist.</td></tr>';
+    }
+
+    async function viewPlaylistDetail(id) {
+      try {
+        const { playlist } = await api('/api/v1/playlists/' + id);
+        document.getElementById('playlist-detail-box').innerHTML = `
+          <div><strong>${escapeHtml(playlist.name)}</strong> (v${playlist.version}) — Total ${playlist.totalDurationSeconds}s</div>
+          <div class="muted" style="margin:4px 0 8px;">Dipakai di jadwal: ${(playlist.usedInSchedules || []).map((s) => `${s.name} (${s.zone})`).join(', ') || '-'}</div>
+          <table>
+            <thead><tr><th>#</th><th>Media</th><th>Durasi</th><th>Transisi</th></tr></thead>
+            <tbody>
+              ${playlist.items.map((it) => `<tr><td>${it.sortOrder + 1}</td><td>${escapeHtml(it.mediaAsset.title)}</td><td>${it.durationSeconds}s</td><td>${it.transition}</td></tr>`).join('')}
+            </tbody>
+          </table>
+        `;
+      } catch (err) {
+        toast(err.message, true);
+      }
+    }
+
+    async function deletePlaylist(id) {
+      try {
+        await api('/api/v1/playlists/' + id, { method: 'DELETE' });
+        toast('Playlist dihapus.');
+        await refreshAll();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    }
+
+    // ---------- SCHEDULES ----------
+    async function createSchedule(e) {
+      e.preventDefault();
+      try {
+        const schZoneVal = document.getElementById('sch-zone').value;
+        await api('/api/v1/schedules', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: document.getElementById('sch-name').value,
+            playlistId: document.getElementById('sch-playlist').value,
+            deviceId: document.getElementById('sch-device').value || null,
+            ...(schZoneVal.includes('-') ? { zoneId: schZoneVal } : { zone: schZoneVal }),
+            startDate: document.getElementById('sch-start-date').value,
+            endDate: document.getElementById('sch-end-date').value || null,
+            daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
+            startTime: document.getElementById('sch-start-time').value,
+            endTime: document.getElementById('sch-end-time').value,
+            priority: Number(document.getElementById('sch-priority').value || 50),
+            isActive: true,
+          }),
+        });
+        toast('Jadwal disimpan & sinyal dikirim ke Kiosk.');
+        await refreshAll();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    }
+
+    function renderSchedules() {
+      document.getElementById('schedules-tbody').innerHTML = state.schedules.map((s) => `
+        <tr>
+          <td><strong>${escapeHtml(s.name)}</strong></td>
+          <td>${escapeHtml(s.playlistName)}</td>
+          <td>${escapeHtml(s.deviceName || 'Semua TV')} <span class="badge">${s.zone}</span></td>
+          <td>${s.startDate}${s.endDate ? ' s/d ' + s.endDate : ''}<div class="muted">${s.startTime} - ${s.endTime}</div></td>
+          <td>${s.priority}</td>
+          <td><button class="danger" onclick="deleteSchedule('${s.id}')">Hapus</button></td>
+        </tr>
+      `).join('') || '<tr><td colspan="6" class="muted">Belum ada jadwal.</td></tr>';
+    }
+
+    async function deleteSchedule(id) {
+      await api('/api/v1/schedules/' + id, { method: 'DELETE' });
+      toast('Jadwal dihapus.');
+      await refreshAll();
+    }
+
+    // ---------- GREEN SPEED GOLF ----------
+    async function createGreenSpeed(e) {
+      e.preventDefault();
+      try {
+        const measuredRaw = document.getElementById('gs-measured').value;
+        await api('/api/v1/green-speeds', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: document.getElementById('gs-title').value,
+            speedText: document.getElementById('gs-speed').value,
+            notes: document.getElementById('gs-notes').value || null,
+            measuredAt: new Date(measuredRaw).toISOString(),
+            deviceId: document.getElementById('gs-device').value || null,
+            startDate: document.getElementById('gs-start-date').value,
+            endDate: document.getElementById('gs-end-date').value || null,
+            daysOfWeek: [0, 1, 2, 3, 4, 5, 6],
+            startTime: document.getElementById('gs-start-time').value,
+            endTime: document.getElementById('gs-end-time').value,
+            priority: 50,
+            isActive: true,
+          }),
+        });
+        toast('Green Speed tersimpan & dikirim ke Kiosk.');
+        await refreshAll();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    }
+
+    function renderGreenSpeeds() {
+      document.getElementById('greenspeed-tbody').innerHTML = state.greenSpeeds.map((g) => `
+        <tr>
+          <td><strong>${escapeHtml(g.title)}: ${escapeHtml(g.speedText)}</strong><div class="muted">${escapeHtml(g.notes || '')}</div></td>
+          <td>${new Date(g.measuredAt).toLocaleString('id-ID')}</td>
+          <td>${g.startDate}${g.endDate ? ' s/d ' + g.endDate : ''}<div class="muted">${g.startTime} - ${g.endTime}</div></td>
+          <td>${escapeHtml(g.deviceName || 'Semua TV')}</td>
+          <td><button class="danger" onclick="deleteGreenSpeed('${g.id}')">Hapus</button></td>
+        </tr>
+      `).join('') || '<tr><td colspan="5" class="muted">Belum ada data Green Speed.</td></tr>';
+    }
+
+    async function deleteGreenSpeed(id) {
+      await api('/api/v1/green-speeds/' + id, { method: 'DELETE' });
+      toast('Green Speed dihapus.');
+      await refreshAll();
+    }
+
+    // ---------- DEVICES & PAIRING ----------
+    async function claimPairing(e) {
+      e.preventDefault();
+      try {
+        const layVal = document.getElementById('pair-layout').value;
+        await api('/api/v1/devices/pair', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            pairingCode: document.getElementById('pair-code').value.trim(),
+            name: document.getElementById('pair-name').value.trim(),
+            location: document.getElementById('pair-location').value.trim() || undefined,
+            ...(layVal.includes('-') ? { layoutId: layVal } : { layoutMode: layVal }),
+            fallbackPlaylistId: document.getElementById('pair-fallback').value || null,
+          }),
+        });
+        toast('TV Kiosk berhasil dipasangkan!');
+        document.getElementById('pair-code').value = '';
+        await refreshAll();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    }
+
+    function renderDevices() {
+      document.getElementById('devices-tbody').innerHTML = state.devices.map((d) => `
+        <tr>
+          <td><strong>${escapeHtml(d.name)}</strong><div class="muted">${escapeHtml(d.location || '-')}</div></td>
+          <td><span class="badge ${d.status === 'ONLINE' ? 'ok' : d.status === 'STALE' ? 'warn' : 'err'}">${d.status}</span></td>
+          <td>
+            <select onchange="updateDeviceLayout('${d.id}', this.value)">
+              ${state.layouts.map((l) => `<option value="${l.id}" ${d.layoutId === l.id ? 'selected' : ''}>${escapeHtml(l.name)} (${l.canvasWidth}x${l.canvasHeight})</option>`).join('')}
+            </select>
+          </td>
+          <td>${escapeHtml(d.fallbackPlaylistName || '-')}</td>
+          <td class="row-actions">
+            <button onclick="sendCmd('${d.id}','SYNC_MANIFEST')">Sync</button>
+            <button onclick="sendCmd('${d.id}','RELOAD_PLAYER')">Reload</button>
+            <button class="danger" onclick="sendCmd('${d.id}','UNPAIR_DEVICE')">Unpair</button>
+          </td>
+        </tr>
+      `).join('') || '<tr><td colspan="5" class="muted">Belum ada TV terpasang.</td></tr>';
+    }
+
+    async function updateDeviceLayout(id, layoutId) {
+      try {
+        await api('/api/v1/devices/' + id, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ layoutId }),
+        });
+        toast('Layout TV diperbarui.');
+        await refreshAll();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    }
+
+    // ---------- DYNAMIC LAYOUTS & ZONES ----------
+    function renderLayouts() {
+      document.getElementById('layouts-tbody').innerHTML = state.layouts.map((l) => `
+        <tr>
+          <td><strong>${escapeHtml(l.name)}</strong><div class="muted">${escapeHtml(l.code)} ${l.isSystem ? '<span class="badge">PRESET</span>' : '<span class="badge ok">CUSTOM</span>'}</div></td>
+          <td>${l.canvasWidth} x ${l.canvasHeight}</td>
+          <td>${l.zones.map((z) => `<div><code>${escapeHtml(z.code)}</code> (${z.x},${z.y} • ${z.width}x${z.height})</div>`).join('')}</td>
+          <td>${l.deviceCount || 0} TV</td>
+          <td>${l.isSystem ? '<span class="muted">Locked</span>' : `<button class="danger" onclick="deleteCustomLayout('${l.id}')">Hapus</button>`}</td>
+        </tr>
+      `).join('') || '<tr><td colspan="5" class="muted">Belum ada layout.</td></tr>';
+    }
+
+    function renderSelectedLayoutZones() {
+      const id = document.getElementById('edit-lay-select').value;
+      const lay = state.layouts.find((x) => x.id === id);
+      const box = document.getElementById('selected-layout-zones');
+      if (!lay) {
+        box.innerHTML = '';
+        return;
+      }
+      box.innerHTML = `<div class="muted" style="margin-bottom:6px;">Kanvas: ${lay.canvasWidth}x${lay.canvasHeight} px</div>` +
+        lay.zones.map((z) => `
+          <div style="display:flex;justify-content:space-between;align-items:center;gap:6px;padding:6px;border:1px solid var(--border);border-radius:6px;margin-bottom:4px;">
+            <div><strong>${escapeHtml(z.code)}</strong> — ${escapeHtml(z.label)}<div class="muted">x=${z.x}, y=${z.y}, ${z.width}x${z.height}</div></div>
+            <button type="button" class="danger" onclick="deleteZone('${lay.id}','${z.id}')">Hapus</button>
+          </div>
+        `).join('');
+    }
+
+    async function createCustomLayout(e) {
+      e.preventDefault();
+      try {
+        const zones = JSON.parse(document.getElementById('lay-zones-json').value);
+        await api('/api/v1/layouts', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            name: document.getElementById('lay-name').value.trim(),
+            canvasWidth: Number(document.getElementById('lay-w').value),
+            canvasHeight: Number(document.getElementById('lay-h').value),
+            zones,
+          }),
+        });
+        toast('Layout custom berhasil dibuat!');
+        await refreshAll();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    }
+
+    async function addZoneToSelectedLayout(e) {
+      e.preventDefault();
+      const layoutId = document.getElementById('edit-lay-select').value;
+      if (!layoutId) return;
+      try {
+        await api(`/api/v1/layouts/${layoutId}/zones`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            code: document.getElementById('nz-code').value.trim(),
+            label: document.getElementById('nz-label').value.trim(),
+            x: Number(document.getElementById('nz-x').value),
+            y: Number(document.getElementById('nz-y').value),
+            width: Number(document.getElementById('nz-w').value),
+            height: Number(document.getElementById('nz-h').value),
+          }),
+        });
+        toast('Zona baru ditambahkan!');
+        await refreshAll();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    }
+
+    async function deleteZone(layoutId, zoneId) {
+      try {
+        await api(`/api/v1/layouts/${layoutId}/zones/${zoneId}`, { method: 'DELETE' });
+        toast('Zona dihapus.');
+        await refreshAll();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    }
+
+    async function deleteCustomLayout(id) {
+      try {
+        await api('/api/v1/layouts/' + id, { method: 'DELETE' });
+        toast('Layout dihapus.');
+        await refreshAll();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    }
+
+    async function sendCmd(id, command) {
+      try {
+        await api('/api/v1/devices/' + id + '/command', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ command }),
+        });
+        toast('Perintah ' + command + ' dikirim.');
+        await refreshAll();
+      } catch (err) {
+        toast(err.message, true);
+      }
+    }
+
+    function escapeHtml(s) {
+      return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    initDefaultDates();
+    checkSession();
+  </script>
+</body>
+</html>

@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SignaFlow — Universal Kiosk Player</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      background: #05070a;
+      color: #f3f6fb;
+      font-family: system-ui, -apple-system, sans-serif;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      overflow: hidden;
+    }
+    .kiosk-frame {
+      position: relative;
+      height: 94vh;
+      aspect-ratio: 9 / 16;
+      max-width: 96vw;
+      max-height: 96vh;
+      background: #000;
+      border: 3px solid #222a36;
+      border-radius: 14px;
+      overflow: hidden;
+      display: flex;
+      flex-direction: column;
+    }
+    .pairing-screen {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 24px;
+    }
+    .pairing-code {
+      font-size: 54px;
+      font-weight: 800;
+      letter-spacing: 8px;
+      color: #34d399;
+      margin: 16px 0;
+    }
+    .zone-container {
+      position: relative;
+      width: 100%;
+      flex: 1;
+      overflow: hidden;
+    }
+    .zone {
+      position: absolute;
+      overflow: hidden;
+      background: #090b0f;
+      border: 1px solid rgba(255, 255, 255, 0.06);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .zone img, .zone video { width: 100%; height: 100%; display: block; }
+    .green-speed-bar {
+      position: absolute;
+      left: 12px;
+      right: 12px;
+      bottom: 12px;
+      background: rgba(10, 18, 14, 0.88);
+      border: 1px solid rgba(52, 211, 153, 0.5);
+      border-radius: 10px;
+      padding: 10px 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 10px;
+      backdrop-filter: blur(6px);
+      z-index: 5;
+    }
+    .green-speed-bar .speed { font-size: 20px; font-weight: 800; color: #34d399; }
+    .status-pill {
+      position: absolute;
+      top: 8px;
+      right: 8px;
+      font-size: 10px;
+      padding: 3px 7px;
+      border-radius: 999px;
+      background: rgba(0, 0, 0, 0.65);
+      color: #9fb0c7;
+      z-index: 6;
+    }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <div id="kiosk-frame" class="kiosk-frame">
+    <div id="status-pill" class="status-pill">Init...</div>
+
+    <div id="pairing-screen" class="pairing-screen hidden">
+      <div style="font-size:14px;color:#93a0b4;">SIGNAFLOW UNIVERSAL KIOSK PLAYER</div>
+      <div class="pairing-code" id="pairing-code">------</div>
+      <div style="font-size:13px;color:#93a0b4;">Masukkan 6 digit ini di Console Admin -&gt; Devices</div>
+    </div>
+
+    <div id="stage" class="zone-container hidden"></div>
+
+    <div id="green-speed-bar" class="green-speed-bar hidden">
+      <div>
+        <div id="gs-title" style="font-size:11px;color:#93a0b4;text-transform:uppercase;">Green Speed</div>
+        <div id="gs-notes" style="font-size:12px;color:#d8e2ee;"></div>
+      </div>
+      <div style="text-align:right;">
+        <div id="gs-speed" class="speed"></div>
+        <div id="gs-time" style="font-size:11px;color:#93a0b4;"></div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    const DEVICE_KEY_STORAGE = 'signaflow_sim_device_key';
+    const DEVICE_TOKEN_STORAGE = 'signaflow_sim_device_token';
+
+    let manifest = null;
+    let clockOffsetMs = 0;
+    const zoneTimers = {};
+
+    function getDeviceKey() {
+      let k = localStorage.getItem(DEVICE_KEY_STORAGE);
+      if (!k) {
+        k = 'sim-' + crypto.randomUUID();
+        localStorage.setItem(DEVICE_KEY_STORAGE, k);
+      }
+      return k;
+    }
+
+    function setPill(txt) {
+      document.getElementById('status-pill').textContent = txt;
+    }
+
+    async function start() {
+      const token = localStorage.getItem(DEVICE_TOKEN_STORAGE);
+      if (!token) {
+        await runPairingFlow();
+        return;
+      }
+      await bootPairedPlayer(token);
+    }
+
+    async function runPairingFlow() {
+      document.getElementById('pairing-screen').classList.remove('hidden');
+      document.getElementById('stage').classList.add('hidden');
+      document.getElementById('green-speed-bar').classList.add('hidden');
+      setPill('Unpaired');
+
+      const deviceKey = getDeviceKey();
+      const reqRes = await fetch('/api/v1/device/pair/request', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ deviceKey }),
+      });
+      const reqJson = await reqRes.json();
+      if (!reqJson.ok) return;
+
+      document.getElementById('pairing-code').textContent = reqJson.data.pairingCode;
+
+      const poll = setInterval(async () => {
+        const res = await fetch('/api/v1/device/pair/status?deviceKey=' + encodeURIComponent(deviceKey));
+        const json = await res.json();
+        if (json.ok && json.data.paired && json.data.deviceToken) {
+          clearInterval(poll);
+          localStorage.setItem(DEVICE_TOKEN_STORAGE, json.data.deviceToken);
+          document.getElementById('pairing-screen').classList.add('hidden');
+          await bootPairedPlayer(json.data.deviceToken);
+        }
+      }, reqJson.data.pollIntervalMs || 2500);
+    }
+
+    async function bootPairedPlayer(token) {
+      document.getElementById('pairing-screen').classList.add('hidden');
+      document.getElementById('stage').classList.remove('hidden');
+      await fetchManifest(token);
+      connectSSE(token);
+      setInterval(() => sendHeartbeat(token), 30000);
+      setInterval(() => renderGreenSpeed(), 5000);
+    }
+
+    async function fetchManifest(token) {
+      const res = await fetch('/api/v1/device/manifest', {
+        headers: { Authorization: 'Bearer ' + token },
+      });
+      if (res.status === 401) {
+        localStorage.removeItem(DEVICE_TOKEN_STORAGE);
+        location.reload();
+        return;
+      }
+      const json = await res.json();
+      if (!json.ok) return;
+      manifest = json.data;
+      clockOffsetMs = manifest.serverTimestampMs - Date.now();
+      const cw = manifest.layout?.canvasWidth || 1080;
+      const ch = manifest.layout?.canvasHeight || 1920;
+      setPill(`${manifest.deviceName} • ${manifest.layoutMode} (${cw}x${ch})`);
+      renderStage();
+      renderGreenSpeed();
+    }
+
+    function connectSSE(token) {
+      fetch('/api/v1/device/stream', { headers: { Authorization: 'Bearer ' + token } })
+        .then(async (res) => {
+          if (!res.body) return;
+          const reader = res.body.getReader();
+          const dec = new TextDecoder();
+          let buf = '';
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buf += dec.decode(value, { stream: true });
+            const parts = buf.split('\n\n');
+            buf = parts.pop() || '';
+            for (const msg of parts) {
+              const dataLine = msg.split('\n').find((l) => l.startsWith('data: '));
+              if (!dataLine) continue;
+              const ev = JSON.parse(dataLine.slice(6));
+              if (ev.type === 'MANIFEST_UPDATED') {
+                await fetchManifest(token);
+              } else if (ev.type === 'REMOTE_COMMAND') {
+                if (ev.command === 'UNPAIR_DEVICE') {
+                  localStorage.removeItem(DEVICE_TOKEN_STORAGE);
+                  location.reload();
+                } else if (ev.command === 'RELOAD_PLAYER') {
+                  location.reload();
+                } else if (ev.command === 'SYNC_MANIFEST') {
+                  await fetchManifest(token);
+                }
+              }
+            }
+          }
+        })
+        .catch(() => setTimeout(() => connectSSE(token), 4000));
+    }
+
+    async function sendHeartbeat(token) {
+      const res = await fetch('/api/v1/device/heartbeat', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: 'Bearer ' + token,
+        },
+        body: JSON.stringify({
+          currentManifestHash: manifest?.manifestHash || null,
+          currentPlaylistId: null,
+          currentMediaId: null,
+          syncProgress: 100,
+          freeStorageMb: 1024,
+          uptimeSeconds: Math.round(performance.now() / 1000),
+        }),
+      });
+      if (res.status === 401) {
+        localStorage.removeItem(DEVICE_TOKEN_STORAGE);
+        location.reload();
+        return;
+      }
+      const json = await res.json();
+      if (json.ok && json.data.syncRequired) {
+        await fetchManifest(token);
+      }
+    }
+
+    function formatLocalYmd(d) {
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function isEntryActiveNow(entry) {
+      const now = new Date(Date.now() + clockOffsetMs);
+      const ymd = formatLocalYmd(now);
+      const day = now.getDay();
+      const hhmm = now.toTimeString().slice(0, 5);
+      if (ymd < entry.startDate) return false;
+      if (entry.endDate && ymd > entry.endDate) return false;
+      if (!entry.daysOfWeek.includes(day)) return false;
+      return hhmm >= entry.startTime && hhmm < entry.endTime;
+    }
+
+    function pickPlaylistForZone(zoneObj, totalZones) {
+      if (!manifest) return null;
+      const matches = manifest.schedules
+        .filter((s) => (s.zoneId === zoneObj.id || s.zone === zoneObj.code) && isEntryActiveNow(s))
+        .sort((a, b) => b.priority - a.priority);
+      if (matches.length > 0) return matches[0].playlist;
+      if (totalZones === 1 || zoneObj.code === 'FULL') return manifest.fallbackPlaylist;
+      return null;
+    }
+
+    function renderStage() {
+      Object.values(zoneTimers).forEach((t) => clearTimeout(t));
+      const frame = document.getElementById('kiosk-frame');
+      const stage = document.getElementById('stage');
+      stage.innerHTML = '';
+      if (!manifest) return;
+
+      const layout = manifest.layout || {
+        canvasWidth: 1080,
+        canvasHeight: 1920,
+        zones: [{ id: 'full', code: 'FULL', label: 'Fullscreen', x: 0, y: 0, width: 1080, height: 1920 }],
+      };
+
+      const cw = layout.canvasWidth || 1080;
+      const ch = layout.canvasHeight || 1920;
+      frame.style.aspectRatio = `${cw} / ${ch}`;
+      if (cw > ch) {
+        frame.style.width = '94vw';
+        frame.style.height = 'auto';
+      } else {
+        frame.style.height = '94vh';
+        frame.style.width = 'auto';
+      }
+
+      for (const z of layout.zones) {
+        const div = document.createElement('div');
+        div.className = 'zone';
+        div.style.left = ((z.x / cw) * 100) + '%';
+        div.style.top = ((z.y / ch) * 100) + '%';
+        div.style.width = ((z.width / cw) * 100) + '%';
+        div.style.height = ((z.height / ch) * 100) + '%';
+        stage.appendChild(div);
+        const pl = pickPlaylistForZone(z, layout.zones.length);
+        playZoneLoop(div, pl, 0, z.id || z.code);
+      }
+    }
+
+    function playZoneLoop(container, playlist, idx, zoneKey) {
+      if (!playlist || !playlist.items || playlist.items.length === 0) {
+        container.innerHTML = `<div style="color:#5c687a;font-size:12px;">Zona ${zoneKey}: Tidak ada jadwal aktif</div>`;
+        return;
+      }
+      const item = playlist.items[idx % playlist.items.length];
+      const asset = item.mediaAsset;
+      const fit = asset.fitMode === 'CONTAIN' ? 'contain' : 'cover';
+
+      container.innerHTML = '';
+      if (asset.type === 'IMAGE') {
+        const img = document.createElement('img');
+        img.src = asset.publicUrl;
+        img.style.objectFit = fit;
+        container.appendChild(img);
+        zoneTimers[zoneKey] = setTimeout(() => playZoneLoop(container, playlist, idx + 1, zoneKey), item.durationSeconds * 1000);
+      } else {
+        const video = document.createElement('video');
+        video.src = asset.publicUrl;
+        video.autoplay = true;
+        video.muted = true;
+        video.playsInline = true;
+        video.style.objectFit = fit;
+        video.onended = () => playZoneLoop(container, playlist, idx + 1, zoneKey);
+        video.onerror = () => {
+          zoneTimers[zoneKey] = setTimeout(() => playZoneLoop(container, playlist, idx + 1, zoneKey), 2000);
+        };
+        container.appendChild(video);
+      }
+    }
+
+    function renderGreenSpeed() {
+      const bar = document.getElementById('green-speed-bar');
+      if (!manifest || !manifest.greenSpeeds) {
+        bar.classList.add('hidden');
+        return;
+      }
+      const active = manifest.greenSpeeds
+        .filter(isEntryActiveNow)
+        .sort((a, b) => b.priority - a.priority)[0];
+
+      if (!active) {
+        bar.classList.add('hidden');
+        return;
+      }
+      document.getElementById('gs-title').textContent = active.title;
+      document.getElementById('gs-notes').textContent = active.notes || '';
+      document.getElementById('gs-speed').textContent = active.speedText;
+      document.getElementById('gs-time').textContent = 'Diukur: ' + new Date(active.measuredAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+      bar.classList.remove('hidden');
+    }
+
+    start();
+  </script>
+</body>
+</html>

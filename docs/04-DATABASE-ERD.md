@@ -6,7 +6,19 @@ Dokumen ini menjelaskan **struktur tabel database PostgreSQL** yang kita gunakan
 
 ## 1. Gambar Relasi Tabel (Entity Relationship Diagram)
 
-Di bawah ini adalah peta hubungan antar tabel di database kita:
+Berikut adalah diagram visual relasi database PostgreSQL untuk sistem SignaFlow:
+
+![SignaFlow Entity Relationship Diagram (ERD)](./images/erd-signaflow.png)
+
+> **Unduh Gambar Skema Database:**
+> * 📄 **Light Mode (Standar Dokumen / Laporan PKL):** [`docs/images/erd-signaflow.png`](file:///home/iben/Desktop/TUGAS/PKL-PROJECT/SignaFlow/docs/images/erd-signaflow.png) • [Ultra-HD 4K (5120x3520)](file:///home/iben/Desktop/TUGAS/PKL-PROJECT/SignaFlow/docs/images/erd-signaflow-highres.png) • [Vektor SVG](./images/erd-signaflow.svg)
+> * 🌙 **Dark Mode (Modern Dashboard / Presentasi):** [`docs/images/erd-signaflow-dark.png`](file:///home/iben/Desktop/TUGAS/PKL-PROJECT/SignaFlow/docs/images/erd-signaflow-dark.png) • [Vektor SVG](./images/erd-signaflow-dark.svg)
+
+---
+
+### Versi Mermaid Diagram (Source Code)
+
+Di bawah ini adalah peta hubungan antar tabel dalam format Mermaid:
 
 ```mermaid
 erDiagram
@@ -309,3 +321,22 @@ model DeviceLog {
   @@map("device_logs")
 }
 ```
+
+---
+
+## 5. Alasan & Rationale Desain Database (Kenapa Didesain Seperti Ini?)
+
+Bagian ini merangkum **keputusan arsitektur dan alasan teknis** di balik skema database SignaFlow, agar mudah dijelaskan saat presentasi atau sidang laporan PKL:
+
+| Keputusan Desain | Kolom / Relasi Terkait | Alasan & Manfaat Teknis |
+| :--- | :--- | :--- |
+| **1. Primary Key Menggunakan UUID (Bukan Auto-Increment Integer)** | `id UUID` di semua tabel | **Mencegah serangan IDOR (Enumerasi ID):** Kiosk publik atau pihak luar tidak bisa menebak ID data lain (misal menebak `id=1, 2, 3`). Selain itu, UUID aman di-generate oleh backend tanpa takut konflik ID. |
+| **2. Sidik Jari File SHA-256** | `media_assets.checksum_sha256` | **Mencegah Video Korup:** Kiosk TV sering mengalami sinyal Wi-Fi putus saat mengunduh video. Kiosk menghitung hash file hasil unduhan dan mencocokkannya dengan server sebelum memutar video, menjamin file utuh 100%. |
+| **3. Optimistic Versioning pada Playlist** | `playlists.version INT` | **Efisiensi Caching & Sync Kiosk:** Tiap kali urutan atau konten playlist diubah oleh admin, nilai `version` otomatis bertambah 1 (`+1`). Kiosk TV cukup membandingkan angka versi ini lewat Manifest API tanpa perlu query berulang seluruh item. |
+| **4. Pengaman Hapus ON DELETE RESTRICT** | `playlist_items.media_asset_id` | **Mencegah TV Blank di Lapangan:** Database otomatis menolak admin menghapus file video di perpustakaan jika video tersebut masih terpasang di playlist yang sedang tayang. |
+| **5. Multi-Target Jadwal (Broadcast vs Spesifik)** | `schedules.device_id (NULLable)` | **Fleksibilitas Broadcast:** Jika `device_id` bernilai `NULL`, jadwal berlaku sebagai penayangan massal ke **seluruh TV Kiosk**. Jika diisi UUID, jadwal hanya tayang pada TV Kiosk tertentu (misal: hanya TV Driving Range). |
+| **6. Playlist Cadangan (Fallback)** | `devices.fallback_playlist_id` | **Layar TV Tidak Boleh Mati:** Jika rentang jadwal tayang habis atau Kiosk kehilangan koneksi ke server, Kiosk otomatis beralih memutar playlist cadangan lokal. |
+| **7. Pairing 6 Digit Sementara** | `devices.pairing_code` & `token_hash` | **Praktis untuk Hardware TV:** TV Kiosk tidak memiliki keyboard fisik untuk login. Staf cukup membaca 6 digit di TV dan menginputnya di laptop admin. Setelah sukses, digantikan oleh `token_hash` rahasia dan kode 6 digit otomatis kadaluarsa. |
+| **8. Urutan Unik Item Playlist** | `UQ(playlist_id, sort_order)` | **Menghindari Konflik Urutan:** Mengunci agar dalam satu playlist tidak ada dua media yang memiliki nomor urut tayang yang sama (`sort_order`). |
+| **9. Metadata Diagnostik Dinamis JSONB** | `device_logs.metadata JSONB` | **Fleksibilitas Log Error:** Setiap event Kiosk memiliki informasi tambahan yang berbeda (misal: log error butuh stack trace, log sync butuh durasi download). Tipe `JSONB` di PostgreSQL efisien untuk query tanpa merusak skema tabel. |
+

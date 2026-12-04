@@ -1,0 +1,272 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "linux-musl-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum UserRole {
+  ADMIN
+  OPERATOR
+}
+
+enum DeviceStatus {
+  UNPAIRED
+  ONLINE
+  STALE
+  OFFLINE
+}
+
+enum MediaType {
+  IMAGE
+  VIDEO
+}
+
+enum TransitionType {
+  CUT
+  CROSSFADE
+}
+
+enum LogLevel {
+  INFO
+  WARN
+  ERROR
+}
+
+enum MediaFitMode {
+  COVER
+  CONTAIN
+}
+
+model User {
+  id                String             @id @default(uuid()) @db.Uuid
+  email             String             @unique @db.VarChar(255)
+  passwordHash      String             @map("password_hash") @db.VarChar(255)
+  fullName          String             @map("full_name") @db.VarChar(120)
+  role              UserRole           @default(ADMIN)
+  isActive          Boolean            @default(true) @map("is_active")
+  createdAt         DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  mediaAssets       MediaAsset[]
+  playlists         Playlist[]
+  schedules         Schedule[]
+  greenSpeedNotices GreenSpeedNotice[]
+  screenLayouts     ScreenLayout[]
+
+  @@map("users")
+}
+
+model ScreenLayout {
+  id           String       @id @default(uuid()) @db.Uuid
+  code         String       @unique @db.VarChar(64)
+  name         String       @db.VarChar(140)
+  description  String?      @db.VarChar(300)
+  canvasWidth  Int          @default(1080) @map("canvas_width")
+  canvasHeight Int          @default(1920) @map("canvas_height")
+  isSystem     Boolean      @default(false) @map("is_system")
+  createdById  String?      @map("created_by_id") @db.Uuid
+  createdAt    DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt    DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  createdBy    User?        @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  zones        LayoutZone[]
+  devices      Device[]
+
+  @@map("screen_layouts")
+}
+
+model LayoutZone {
+  id          String       @id @default(uuid()) @db.Uuid
+  layoutId    String       @map("layout_id") @db.Uuid
+  code        String       @db.VarChar(64)
+  label       String       @db.VarChar(120)
+  x           Int
+  y           Int
+  width       Int
+  height      Int
+  sortOrder   Int          @default(0) @map("sort_order")
+  createdAt   DateTime     @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime     @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  layout      ScreenLayout @relation(fields: [layoutId], references: [id], onDelete: Cascade)
+  schedules   Schedule[]
+  mediaAssets MediaAsset[]
+
+  @@unique([layoutId, code], map: "uq_layout_zone_code")
+  @@index([layoutId, sortOrder(sort: Asc)], map: "idx_layout_zones_order")
+  @@map("layout_zones")
+}
+
+model MediaAsset {
+  id              String         @id @default(uuid()) @db.Uuid
+  title           String         @db.VarChar(160)
+  fileName        String         @map("file_name") @db.VarChar(255)
+  storagePath     String         @unique @map("storage_path") @db.VarChar(512)
+  publicUrl       String         @map("public_url") @db.VarChar(512)
+  mimeType        String         @map("mime_type") @db.VarChar(80)
+  type            MediaType
+  sizeBytes       BigInt         @map("size_bytes")
+  checksumSha256  String         @map("checksum_sha256") @db.Char(64)
+  width           Int            @default(1080)
+  height          Int            @default(1920)
+  durationSeconds Int?           @map("duration_seconds")
+  targetZoneId    String?        @map("target_zone_id") @db.Uuid
+  fitMode         MediaFitMode   @default(COVER) @map("fit_mode")
+  uploadedById    String?        @map("uploaded_by_id") @db.Uuid
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  uploadedBy      User?          @relation(fields: [uploadedById], references: [id], onDelete: SetNull)
+  targetZone      LayoutZone?    @relation(fields: [targetZoneId], references: [id], onDelete: SetNull)
+  playlistItems   PlaylistItem[]
+  playingDevices  Device[]       @relation("CurrentPlayingMedia")
+
+  @@index([type], map: "idx_media_assets_type")
+  @@index([checksumSha256], map: "idx_media_assets_checksum")
+  @@index([createdAt(sort: Desc)], map: "idx_media_assets_created_at")
+  @@map("media_assets")
+}
+
+model Playlist {
+  id                String         @id @default(uuid()) @db.Uuid
+  name              String         @db.VarChar(140)
+  description       String?        @db.Text
+  isActive          Boolean        @default(true) @map("is_active")
+  version           Int            @default(1)
+  createdById       String?        @map("created_by_id") @db.Uuid
+  createdAt         DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt         DateTime       @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  createdBy         User?          @relation(fields: [createdById], references: [id], onDelete: SetNull)
+  items             PlaylistItem[]
+  schedules         Schedule[]
+  fallbackForDevice Device[]       @relation("DeviceFallbackPlaylist")
+  playingOnDevices  Device[]       @relation("CurrentPlayingPlaylist")
+
+  @@map("playlists")
+}
+
+model PlaylistItem {
+  id              String         @id @default(uuid()) @db.Uuid
+  playlistId      String         @map("playlist_id") @db.Uuid
+  mediaAssetId    String         @map("media_asset_id") @db.Uuid
+  sortOrder       Int            @map("sort_order")
+  durationSeconds Int            @default(10) @map("duration_seconds")
+  transition      TransitionType @default(CROSSFADE)
+  createdAt       DateTime       @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  playlist        Playlist       @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  mediaAsset      MediaAsset     @relation(fields: [mediaAssetId], references: [id], onDelete: Restrict)
+
+  @@unique([playlistId, sortOrder], map: "uq_playlist_item_order")
+  @@index([playlistId, sortOrder(sort: Asc)], map: "idx_playlist_items_playlist_sort")
+  @@index([mediaAssetId], map: "idx_playlist_items_media_asset")
+  @@map("playlist_items")
+}
+
+model Device {
+  id                  String             @id @default(uuid()) @db.Uuid
+  deviceKey           String             @unique @map("device_key") @db.VarChar(128)
+  name                String             @default("Unpaired Kiosk") @db.VarChar(120)
+  location            String?            @db.VarChar(160)
+  pairingCode         String?            @unique @map("pairing_code") @db.Char(6)
+  pairingExpiresAt    DateTime?          @map("pairing_expires_at") @db.Timestamptz(6)
+  tokenHash           String?            @unique @map("token_hash") @db.Char(64)
+  status              DeviceStatus       @default(UNPAIRED)
+  layoutId            String?            @map("layout_id") @db.Uuid
+  fallbackPlaylistId  String?            @map("fallback_playlist_id") @db.Uuid
+  currentManifestHash String?            @map("current_manifest_hash") @db.Char(64)
+  currentPlaylistId   String?            @map("current_playlist_id") @db.Uuid
+  currentMediaId      String?            @map("current_media_id") @db.Uuid
+  syncProgress        Int                @default(0) @map("sync_progress")
+  freeStorageMb       Int?               @map("free_storage_mb")
+  pendingCommand      String?            @map("pending_command") @db.VarChar(64)
+  lastHeartbeatAt     DateTime?          @map("last_heartbeat_at") @db.Timestamptz(6)
+  pairedAt            DateTime?          @map("paired_at") @db.Timestamptz(6)
+  createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt           DateTime           @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  layout              ScreenLayout?      @relation(fields: [layoutId], references: [id], onDelete: Restrict)
+  fallbackPlaylist    Playlist?          @relation("DeviceFallbackPlaylist", fields: [fallbackPlaylistId], references: [id], onDelete: SetNull)
+  currentPlaylist     Playlist?          @relation("CurrentPlayingPlaylist", fields: [currentPlaylistId], references: [id], onDelete: SetNull)
+  currentMedia        MediaAsset?        @relation("CurrentPlayingMedia", fields: [currentMediaId], references: [id], onDelete: SetNull)
+  schedules           Schedule[]
+  greenSpeedNotices   GreenSpeedNotice[]
+  logs                DeviceLog[]
+
+  @@index([status, lastHeartbeatAt], map: "idx_devices_status_heartbeat")
+  @@index([layoutId], map: "idx_devices_layout")
+  @@map("devices")
+}
+
+model Schedule {
+  id          String     @id @default(uuid()) @db.Uuid
+  name        String     @db.VarChar(160)
+  playlistId  String     @map("playlist_id") @db.Uuid
+  deviceId    String?    @map("device_id") @db.Uuid
+  zoneId      String     @map("zone_id") @db.Uuid
+  startDate   DateTime   @map("start_date") @db.Date
+  endDate     DateTime?  @map("end_date") @db.Date
+  daysOfWeek  Int[]      @default([0, 1, 2, 3, 4, 5, 6]) @map("days_of_week")
+  startTime   String     @map("start_time") @db.Char(5)
+  endTime     String     @map("end_time") @db.Char(5)
+  priority    Int        @default(10)
+  isActive    Boolean    @default(true) @map("is_active")
+  createdById String?    @map("created_by_id") @db.Uuid
+  createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime   @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  playlist    Playlist   @relation(fields: [playlistId], references: [id], onDelete: Cascade)
+  device      Device?    @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  zone        LayoutZone @relation(fields: [zoneId], references: [id], onDelete: Restrict)
+  createdBy   User?      @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([isActive, deviceId, zoneId, startDate, endDate, priority(sort: Desc)], map: "idx_schedules_lookup")
+  @@index([playlistId], map: "idx_schedules_playlist")
+  @@index([zoneId], map: "idx_schedules_zone")
+  @@map("schedules")
+}
+
+model GreenSpeedNotice {
+  id          String    @id @default(uuid()) @db.Uuid
+  title       String    @default("Green Speed") @db.VarChar(120)
+  speedText   String    @map("speed_text") @db.VarChar(120)
+  notes       String?   @db.VarChar(300)
+  measuredAt  DateTime  @map("measured_at") @db.Timestamptz(6)
+  deviceId    String?   @map("device_id") @db.Uuid
+  startDate   DateTime  @map("start_date") @db.Date
+  endDate     DateTime? @map("end_date") @db.Date
+  daysOfWeek  Int[]     @default([0, 1, 2, 3, 4, 5, 6]) @map("days_of_week")
+  startTime   String    @map("start_time") @db.Char(5)
+  endTime     String    @map("end_time") @db.Char(5)
+  priority    Int       @default(50)
+  isActive    Boolean   @default(true) @map("is_active")
+  createdById String?   @map("created_by_id") @db.Uuid
+  createdAt   DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  updatedAt   DateTime  @updatedAt @map("updated_at") @db.Timestamptz(6)
+
+  device      Device?   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  createdBy   User?     @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([isActive, deviceId, startDate, endDate, priority(sort: Desc)], map: "idx_green_speeds_lookup")
+  @@map("green_speed_notices")
+}
+
+model DeviceLog {
+  id        String   @id @default(uuid()) @db.Uuid
+  deviceId  String   @map("device_id") @db.Uuid
+  level     LogLevel @default(INFO)
+  eventType String   @map("event_type") @db.VarChar(64)
+  message   String   @db.Text
+  metadata  Json     @default("{}") @db.JsonB
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  device    Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+
+  @@index([deviceId, createdAt(sort: Desc)], map: "idx_device_logs_device_time")
+  @@index([level, createdAt(sort: Desc)], map: "idx_device_logs_level_time")
+  @@map("device_logs")
+}

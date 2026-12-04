@@ -1,0 +1,1078 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>SignaFlow — Simulasi Alur Cerita Backend</title>
+  <style>
+    :root {
+      --bg: #0f172a;
+      --panel: #1e293b;
+      --card: #0b1324;
+      --border: #334155;
+      --text: #f8fafc;
+      --muted: #94a3b8;
+      --green: #10b981;
+      --blue: #3b82f6;
+      --amber: #f59e0b;
+      --red: #ef4444;
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    .topbar {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      padding: 14px 20px;
+      background: #0b1220;
+      border-bottom: 1px solid var(--border);
+    }
+    .topbar h1 { margin: 0; font-size: 16px; }
+    .topbar-sub { font-size: 12px; color: var(--muted); }
+    .badges { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+    .pill {
+      display: inline-block;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      background: #1e293b;
+      border: 1px solid var(--border);
+      color: #cbd5e1;
+    }
+    .pill.ok { background: rgba(16, 185, 129, 0.16); border-color: var(--green); color: #6ee7b7; }
+    .pill.warn { background: rgba(245, 158, 11, 0.16); border-color: var(--amber); color: #fcd34d; }
+    .pill.err { background: rgba(239, 68, 68, 0.16); border-color: var(--red); color: #fca5a5; }
+
+    .container { max-width: 1120px; margin: 0 auto; padding: 18px 20px 32px; }
+
+    /* Stepper horizontal per alur */
+    .stepper {
+      display: grid;
+      grid-template-columns: repeat(5, minmax(140px, 1fr));
+      gap: 8px;
+      margin-bottom: 18px;
+    }
+    @media (max-width: 860px) { .stepper { grid-template-columns: repeat(2, 1fr); } }
+    .step-tab {
+      text-align: left;
+      padding: 10px 12px;
+      border-radius: 10px;
+      border: 1px solid var(--border);
+      background: var(--panel);
+      color: var(--muted);
+      cursor: pointer;
+      transition: 0.15s;
+    }
+    .step-tab:hover { border-color: #64748b; color: var(--text); }
+    .step-tab.active {
+      background: #13283d;
+      border-color: var(--green);
+      color: var(--text);
+      box-shadow: 0 0 0 1px rgba(16, 185, 129, 0.35);
+    }
+    .step-num { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.04em; color: var(--green); }
+    .step-title { font-size: 13px; font-weight: 700; margin-top: 2px; }
+
+    /* Grid utama: kiri alur aktif, kanan TV live */
+    .stage {
+      display: grid;
+      grid-template-columns: minmax(0, 1.25fr) 360px;
+      gap: 18px;
+      align-items: start;
+    }
+    @media (max-width: 920px) { .stage { grid-template-columns: 1fr; } }
+
+    .card {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 18px;
+    }
+    .card h2 { margin: 0 0 6px; font-size: 18px; }
+    .story-box {
+      background: #0d1b2e;
+      border-left: 3px solid var(--green);
+      padding: 10px 12px;
+      border-radius: 6px;
+      font-size: 13px;
+      color: #dbeafe;
+      margin: 10px 0 16px;
+    }
+    .story-label {
+      display: block;
+      font-size: 11px;
+      font-weight: 700;
+      color: #6ee7b7;
+      text-transform: uppercase;
+      margin-bottom: 3px;
+    }
+
+    .action-group { margin-bottom: 14px; }
+    .group-title { font-size: 12px; font-weight: 700; color: #cbd5e1; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 0.03em; }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; }
+
+    button, .btn-link {
+      border: 1px solid var(--border);
+      background: #0f172a;
+      color: var(--text);
+      padding: 9px 14px;
+      border-radius: 8px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    button:hover:not(:disabled) { border-color: #94a3b8; }
+    button:disabled { opacity: 0.45; cursor: not-allowed; }
+    button.primary { background: var(--green); border-color: var(--green); color: #052e16; }
+    button.blue { background: var(--blue); border-color: var(--blue); color: #ffffff; }
+    button.warn { background: var(--amber); border-color: var(--amber); color: #1f1300; }
+    button.danger { background: var(--red); border-color: var(--red); color: #ffffff; }
+
+    .field-row { display: grid; grid-template-columns: 1fr 120px 120px; gap: 8px; margin-bottom: 10px; }
+    @media (max-width: 600px) { .field-row { grid-template-columns: 1fr; } }
+    label { display: block; font-size: 11px; color: var(--muted); margin-bottom: 4px; }
+    input {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: 7px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: var(--text);
+      font-size: 13px;
+    }
+
+    .feedback {
+      margin-top: 14px;
+      padding: 11px 13px;
+      border-radius: 8px;
+      font-size: 13px;
+      border: 1px solid var(--border);
+      background: var(--card);
+      color: #cbd5e1;
+    }
+    .feedback.ok { border-color: var(--green); background: rgba(16, 185, 129, 0.12); color: #a7f3d0; }
+    .feedback.warn { border-color: var(--amber); background: rgba(245, 158, 11, 0.12); color: #fde68a; }
+    .feedback.err { border-color: var(--red); background: rgba(239, 68, 68, 0.12); color: #fecaca; }
+
+    .wizard-nav {
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      margin-top: 18px;
+      padding-top: 14px;
+      border-top: 1px solid var(--border);
+    }
+
+    /* Layar TV Live sebelah kanan */
+    .tv-panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 12px;
+      padding: 14px;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 10px;
+    }
+    .tv-head { width: 100%; display: flex; justify-content: space-between; align-items: center; font-size: 13px; }
+    .tv-bezel {
+      width: 280px;
+      height: 498px;
+      background: #020617;
+      border: 7px solid #090d16;
+      border-radius: 16px;
+      position: relative;
+      overflow: hidden;
+      box-shadow: 0 14px 30px rgba(0, 0, 0, 0.45);
+      transition: width 0.25s, height 0.25s;
+    }
+    .tv-pairing {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 20px;
+      background: radial-gradient(circle at top, #13233b, #020617);
+    }
+    .tv-digits {
+      font-size: 40px;
+      font-weight: 800;
+      letter-spacing: 6px;
+      color: var(--green);
+      margin: 10px 0;
+      font-family: monospace;
+    }
+    .tv-zones { position: absolute; inset: 0; }
+    .tv-zone {
+      position: absolute;
+      overflow: hidden;
+      border: 1px solid rgba(255, 255, 255, 0.14);
+      background: #0b1324;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      font-size: 11px;
+      color: var(--muted);
+    }
+    .tv-zone img, .tv-zone video { width: 100%; height: 100%; display: block; }
+    .zone-tag {
+      position: absolute;
+      top: 5px;
+      left: 5px;
+      z-index: 4;
+      background: rgba(2, 6, 23, 0.78);
+      border: 1px solid rgba(255, 255, 255, 0.18);
+      color: #f8fafc;
+      font-size: 9px;
+      font-weight: 700;
+      padding: 2px 5px;
+      border-radius: 4px;
+    }
+    .tv-gs {
+      position: absolute;
+      left: 8px;
+      right: 8px;
+      bottom: 8px;
+      z-index: 8;
+      background: rgba(6, 78, 59, 0.92);
+      border: 1px solid var(--green);
+      border-radius: 8px;
+      padding: 7px 10px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      font-size: 11px;
+    }
+    .tv-gs-speed { font-size: 15px; font-weight: 800; color: #6ee7b7; }
+    .tv-meta { width: 100%; font-size: 11px; color: var(--muted); text-align: center; }
+
+    /* Detail teknis opsional (tertutup default) */
+    details.tech-drawer {
+      margin-top: 18px;
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: 10px;
+      padding: 10px 14px;
+    }
+    details.tech-drawer summary { cursor: pointer; font-size: 13px; font-weight: 600; color: #cbd5e1; }
+    .tech-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 12px; }
+    @media (max-width: 820px) { .tech-grid { grid-template-columns: 1fr; } }
+    .log-box, pre {
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 10px;
+      height: 220px;
+      overflow: auto;
+      font-family: monospace;
+      font-size: 11px;
+      margin: 0;
+    }
+    .log-item { padding: 3px 0; border-bottom: 1px dashed #1e293b; }
+    .hidden { display: none !important; }
+  </style>
+</head>
+<body>
+  <header class="topbar">
+    <div>
+      <h1>Simulasi Cerita SignaFlow (Per Alur)</h1>
+      <div class="topbar-sub">Ikuti Alur 1 sampai Alur 5 berurutan supaya presentasi jelas dan tidak membingungkan.</div>
+    </div>
+    <div class="badges">
+      <span id="auth-pill" class="pill">Belum Login</span>
+      <span id="pair-pill" class="pill">TV Belum Dipasang</span>
+      <a class="btn-link" href="/console.html">Console Lengkap</a>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- 5 TABS ALUR CERITA -->
+    <nav class="stepper" id="stepper">
+      <button class="step-tab active" data-step="1" onclick="goStep(1)">
+        <div class="step-num">Alur 1</div>
+        <div class="step-title">Login &amp; Siapkan Data</div>
+      </button>
+      <button class="step-tab" data-step="2" onclick="goStep(2)">
+        <div class="step-num">Alur 2</div>
+        <div class="step-title">Pasang TV (Pairing)</div>
+      </button>
+      <button class="step-tab" data-step="3" onclick="goStep(3)">
+        <div class="step-num">Alur 3</div>
+        <div class="step-title">Layout &amp; Anti Timpa</div>
+      </button>
+      <button class="step-tab" data-step="4" onclick="goStep(4)">
+        <div class="step-num">Alur 4</div>
+        <div class="step-title">Green Speed Golf</div>
+      </button>
+      <button class="step-tab" data-step="5" onclick="goStep(5)">
+        <div class="step-num">Alur 5</div>
+        <div class="step-title">Pengaman &amp; Offline</div>
+      </button>
+    </nav>
+
+    <div class="stage">
+      <!-- KOLOM KIRI: HANYA 1 ALUR AKTIF -->
+      <section class="card">
+        <!-- ALUR 1 -->
+        <div class="step-pane" id="pane-1">
+          <h2>Alur 1: Login Staf &amp; Siapkan Contoh Konten</h2>
+          <div class="story-box">
+            <span class="story-label">Cara Ceritanya:</span>
+            "Sebelum mengelola TV, staf masuk ke dashboard CMS. Di sini ada 2 level akses: <strong>OPERATOR</strong> (operasional harian) dan <strong>ADMIN</strong> (akses penuh). Lalu kita siapkan contoh media, playlist, dan jadwal demo."
+          </div>
+
+          <div class="action-group">
+            <div class="group-title">A. Pilih Akun Login</div>
+            <div class="btn-row">
+              <button class="warn" onclick="loginAs('operator@signaflow.local', 'OperatorSignaFlow2026!')">Login sebagai OPERATOR</button>
+              <button class="primary" onclick="loginAs('admin@signaflow.local', 'AdminSignaFlow2026!')">Login sebagai ADMIN</button>
+            </div>
+          </div>
+
+          <div class="action-group">
+            <div class="group-title">B. Isi Contoh Data Demo (Media, Playlist, Jadwal)</div>
+            <div class="btn-row">
+              <button id="btn-seed" class="blue" onclick="seedDemoData()" disabled>Isi Data Demo Otomatis</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ALUR 2 -->
+        <div class="step-pane hidden" id="pane-2">
+          <h2>Alur 2: Pasang TV Baru (Pairing 6 Digit)</h2>
+          <div class="story-box">
+            <span class="story-label">Cara Ceritanya:</span>
+            "TV baru di lokasi belum perlu login email/password. Layar TV cukup meminta <strong>kode 6 digit</strong> ke server, lalu staf CMS mengklaim kode itu supaya TV langsung terhubung dan menerima jadwal tayang."
+          </div>
+
+          <div class="action-group">
+            <div class="group-title">Jalankan Urutan 1 lalu 2</div>
+            <div class="btn-row">
+              <button onclick="kioskRequestCode()">1. TV Minta Kode 6 Digit</button>
+              <button id="btn-auto-pair" class="primary" onclick="claimCode()" disabled>2. Sambungkan TV di CMS</button>
+              <button onclick="resetDemoTv()" title="Buat simulasi TV baru yang belum terpasang">Simulasi TV Baru Lagi</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ALUR 3 -->
+        <div class="step-pane hidden" id="pane-3">
+          <h2>Alur 3: Atur Layout TV &amp; Aturan Anti Saling Timpa</h2>
+          <div class="story-box">
+            <span class="story-label">Cara Ceritanya:</span>
+            "<strong>Layout</strong> itu ukuran/template layar TV keseluruhan, sedangkan <strong>Zona</strong> itu kotak-kotak di dalamnya. Staf bisa ganti template TV atau bikin ukuran TV custom bebas (misal 16:9), dan server otomatis menolak kalau ada zona yang saling menimpa."
+          </div>
+
+          <div class="action-group">
+            <div class="group-title">A. Coba Ganti Template TV (Portrait 9:16)</div>
+            <div class="btn-row">
+              <button class="blue" onclick="switchLayoutCode('FULLSCREEN')">1 Layar Penuh</button>
+              <button class="blue" onclick="switchLayoutCode('SPLIT_2_VERTICAL')">Split 1/3 + 2/3</button>
+              <button class="blue" onclick="switchLayoutCode('SPLIT_2_EQUAL')">Split 50:50</button>
+              <button class="blue" onclick="switchLayoutCode('SPLIT_3_VERTICAL')">Split 3 Baris</button>
+              <button class="blue" onclick="switchLayoutCode('TOP_HERO_BOTTOM_2')">Hero + 2 Kotak</button>
+            </div>
+          </div>
+
+          <div class="action-group">
+            <div class="group-title">B. Bukti Layout Custom &amp; Anti Saling Timpa</div>
+            <div class="btn-row">
+              <button class="primary" onclick="demoCustomNonOverlap()">Buat &amp; Pasang TV Custom 16:9 (3 Zona Rapi)</button>
+              <button class="danger" onclick="demoOverlapRejected()">Coba Tambah Zona Menimpa (Harus Ditolak)</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ALUR 4 -->
+        <div class="step-pane hidden" id="pane-4">
+          <h2>Alur 4: Info Green Speed Golf &amp; Jadwal Jam Tayang</h2>
+          <div class="story-box">
+            <span class="story-label">Cara Ceritanya:</span>
+            "Sesuai kebutuhan lapangan golf, staf bisa menginput angka kecepatan green dan jam tayangnya. Saat masuk jam tayang banner otomatis muncul di TV, dan otomatis hilang di luar jam tayang."
+          </div>
+
+          <div class="field-row">
+            <div>
+              <label>Teks Kecepatan Green</label>
+              <input id="sim-gs-speed" value="11.2 ft (Tournament Fast)" />
+            </div>
+            <div>
+              <label>Jam Mulai</label>
+              <input id="sim-gs-start" type="time" value="00:00" />
+            </div>
+            <div>
+              <label>Jam Selesai</label>
+              <input id="sim-gs-end" type="time" value="23:59" />
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button class="primary" onclick="pushGreenSpeed()">Simpan &amp; Tampilkan di TV Sekarang</button>
+            <button class="warn" onclick="hideGreenSpeedByTime()">Tes di Luar Jam Tayang (Banner Hilang)</button>
+          </div>
+        </div>
+
+        <!-- ALUR 5 -->
+        <div class="step-pane hidden" id="pane-5">
+          <h2>Alur 5: Pengaman Server (File Palsu, Hak Akses &amp; Offline)</h2>
+          <div class="story-box">
+            <span class="story-label">Cara Ceritanya:</span>
+            "Ada 3 jaring pengaman utama di backend: file berbahaya yang menyamar langsung diblokir, Operator dilarang menghapus data vital, dan kalau Wi-Fi lokasi putus TV tetap memutar konten dari simpanan lokal."
+          </div>
+
+          <div class="action-group">
+            <div class="group-title">Pilih Uji Pengaman</div>
+            <div class="btn-row">
+              <button class="danger" onclick="testFakeUpload()">1. Tes Upload File Palsu (415)</button>
+              <button class="warn" onclick="testDeleteMedia()">2. Tes Hapus Media (Cek 403 / 409)</button>
+              <button id="btn-offline-toggle" onclick="toggleOfflineSim()">3. Simulasikan Wi-Fi TV Putus</button>
+            </div>
+          </div>
+        </div>
+
+        <div id="step-feedback" class="feedback">
+          Mulai dari <strong>Alur 1</strong>: klik salah satu tombol login di atas.
+        </div>
+
+        <div class="wizard-nav">
+          <button id="btn-prev" onclick="prevStep()" disabled>← Sebelumnya</button>
+          <span id="step-indicator" style="font-size:12px;color:#94a3b8;">Alur 1 dari 5</span>
+          <button id="btn-next" class="primary" onclick="nextStep()">Lanjut Alur Berikutnya →</button>
+        </div>
+      </section>
+
+      <!-- KOLOM KANAN: LAYAR TV LIVE -->
+      <aside class="tv-panel">
+        <div class="tv-head">
+          <strong>Layar TV Kiosk (Live Preview)</strong>
+          <span id="kiosk-net-pill" class="pill ok">Online</span>
+        </div>
+
+        <div class="tv-bezel" id="tv-bezel">
+          <div id="kiosk-pairing" class="tv-pairing">
+            <div style="font-size:12px;color:#94a3b8;">TV BELUM TERPASANG</div>
+            <div class="tv-digits" id="kiosk-code">------</div>
+            <div style="font-size:12px;color:#94a3b8;">Buka Alur 2 lalu klik <strong>1. TV Minta Kode</strong></div>
+          </div>
+
+          <div id="kiosk-zones" class="tv-zones hidden"></div>
+
+          <div id="kiosk-gs" class="tv-gs hidden">
+            <div>
+              <div id="kiosk-gs-title" style="font-size:10px;color:#a7f3d0;text-transform:uppercase;">Green Speed</div>
+              <div id="kiosk-gs-notes" style="font-size:10px;color:#e2e8f0;"></div>
+            </div>
+            <div style="text-align:right;">
+              <div id="kiosk-gs-speed" class="tv-gs-speed"></div>
+              <div id="kiosk-gs-time" style="font-size:9px;color:#cbd5e1;"></div>
+            </div>
+          </div>
+        </div>
+
+        <div class="tv-meta" id="tv-meta">Layout aktif: -</div>
+      </aside>
+    </div>
+
+    <!-- DETAIL TEKNIS TERTUTUP DEFAULT -->
+    <details class="tech-drawer">
+      <summary>Lihat Detail Teknis (Log API &amp; Isi Manifest JSON — klik jika ditanya pembimbing)</summary>
+      <div class="tech-grid">
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <strong style="font-size:12px;">Riwayat Panggilan API &amp; SSE</strong>
+            <button style="padding:4px 8px;font-size:11px;" onclick="clearLogs()">Bersihkan</button>
+          </div>
+          <div id="log-list" class="log-box"></div>
+        </div>
+        <div>
+          <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:6px;">
+            <strong style="font-size:12px;">Manifest JSON (<code>GET /api/v1/device/manifest</code>)</strong>
+            <span id="manifest-hash-pill" class="pill" style="font-size:10px;padding:2px 7px;">Hash: -</span>
+          </div>
+          <pre id="manifest-pre">Belum ada manifest (TV belum dipasangkan).</pre>
+        </div>
+      </div>
+    </details>
+  </main>
+
+  <script>
+    const sim = {
+      currentStep: 1,
+      user: null,
+      deviceKey: 'sim-flow-' + (localStorage.getItem('sf_sim_key') || (() => { const k = crypto.randomUUID(); localStorage.setItem('sf_sim_key', k); return k; })()),
+      pairingCode: null,
+      deviceToken: localStorage.getItem('sf_sim_token') || null,
+      deviceId: localStorage.getItem('sf_sim_devid') || null,
+      manifest: null,
+      offlineMode: false,
+      fallbackPlaylistId: null,
+      sseAbort: null,
+      zoneTimers: {},
+    };
+
+    function setFeedback(text, kind = 'ok') {
+      const box = document.getElementById('step-feedback');
+      box.className = 'feedback ' + (kind || '');
+      box.innerHTML = text;
+    }
+
+    function goStep(step) {
+      sim.currentStep = Math.max(1, Math.min(5, step));
+      for (let i = 1; i <= 5; i++) {
+        document.getElementById('pane-' + i).classList.toggle('hidden', i !== sim.currentStep);
+        const tab = document.querySelector(`.step-tab[data-step="${i}"]`);
+        tab.classList.toggle('active', i === sim.currentStep);
+      }
+      document.getElementById('btn-prev').disabled = sim.currentStep === 1;
+      document.getElementById('btn-next').disabled = sim.currentStep === 5;
+      document.getElementById('step-indicator').textContent = `Alur ${sim.currentStep} dari 5`;
+    }
+
+    function nextStep() { goStep(sim.currentStep + 1); }
+    function prevStep() { goStep(sim.currentStep - 1); }
+
+    function logEvent(tag, msg, level = 'info') {
+      const el = document.getElementById('log-list');
+      const time = new Date().toLocaleTimeString('id-ID');
+      const color = level === 'ok' ? '#34d399' : level === 'err' ? '#f87171' : level === 'warn' ? '#fbbf24' : '#60a5fa';
+      const div = document.createElement('div');
+      div.className = 'log-item';
+      div.innerHTML = `<span style="color:#64748b">[${time}]</span> <strong style="color:${color}">${escapeHtml(tag)}</strong> ${escapeHtml(msg)}`;
+      el.prepend(div);
+    }
+
+    function clearLogs() {
+      document.getElementById('log-list').innerHTML = '';
+    }
+
+    function updateAuthBadge(user) {
+      sim.user = user;
+      const pill = document.getElementById('auth-pill');
+      pill.textContent = `${user.role}: ${user.email}`;
+      pill.className = user.role === 'ADMIN' ? 'pill ok' : 'pill warn';
+      document.getElementById('btn-seed').disabled = false;
+    }
+
+    async function callApi(url, options = {}) {
+      const res = await fetch(url, { credentials: 'include', ...options });
+      const json = await res.json();
+      if (!json.ok) {
+        logEvent(`HTTP ${res.status}`, `${url} -> ${json.error?.code}: ${json.error?.message}`, 'err');
+        const err = new Error(json.error?.message || 'Error');
+        err.status = res.status;
+        err.code = json.error?.code;
+        throw err;
+      }
+      return { status: res.status, data: json.data };
+    }
+
+    async function checkAuthOnLoad() {
+      try {
+        const { data } = await callApi('/api/v1/auth/me');
+        updateAuthBadge(data.user);
+        setFeedback(`Sesi aktif sebagai <strong>${escapeHtml(data.user.role)}</strong> (${escapeHtml(data.user.email)}). Lanjut isi data demo atau langsung ke Alur 2.`, 'ok');
+      } catch {
+        setFeedback('Mulai dari <strong>Alur 1</strong>: klik Login sebagai OPERATOR atau ADMIN.', 'warn');
+      }
+      if (sim.deviceToken) {
+        await bootKiosk(sim.deviceToken);
+      }
+    }
+
+    async function loginAs(email, password) {
+      try {
+        const { data } = await callApi('/api/v1/auth/login', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ email, password }),
+        });
+        updateAuthBadge(data.user);
+        logEvent('LOGIN', `${data.user.role} (${data.user.email})`, 'ok');
+        setFeedback(`Berhasil login sebagai <strong>${escapeHtml(data.user.role)}</strong>. Sekarang klik <strong>Isi Data Demo Otomatis</strong> (atau lanjut Alur 2 kalau data sudah ada).`, 'ok');
+      } catch (e) {
+        setFeedback('Gagal login: ' + escapeHtml(e.message), 'err');
+      }
+    }
+
+    async function seedDemoData() {
+      try {
+        const { data } = await callApi('/api/v1/dev/seed-demo', { method: 'POST' });
+        sim.fallbackPlaylistId = data.fallbackPlaylistId;
+        logEvent('POST /dev/seed-demo', `${data.assetsCount} asset, ${data.playlistsCount} playlist, ${data.schedulesCount} jadwal`, 'ok');
+        if (sim.deviceToken && !sim.offlineMode) await fetchManifest(sim.deviceToken);
+        setFeedback(`Data demo siap: <strong>${data.assetsCount} media</strong>, <strong>${data.playlistsCount} playlist</strong>, dan <strong>${data.schedulesCount} jadwal</strong>. Klik <strong>Lanjut Alur Berikutnya →</strong>.`, 'ok');
+      } catch (e) {
+        setFeedback('Gagal isi data demo: ' + escapeHtml(e.message), 'err');
+      }
+    }
+
+    async function kioskRequestCode() {
+      try {
+        const { data } = await callApi('/api/v1/device/pair/request', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ deviceKey: sim.deviceKey }),
+        });
+        sim.pairingCode = data.pairingCode;
+        document.getElementById('kiosk-code').textContent = data.pairingCode;
+        document.getElementById('btn-auto-pair').disabled = false;
+        document.getElementById('kiosk-pairing').classList.remove('hidden');
+        document.getElementById('kiosk-zones').classList.add('hidden');
+        document.getElementById('kiosk-gs').classList.add('hidden');
+        logEvent('PAIR REQUEST', `Kode 6 digit: ${data.pairingCode}`, 'ok');
+        setFeedback(`TV menampilkan kode <strong>${escapeHtml(data.pairingCode)}</strong>. Sekarang klik tombol <strong>2. Sambungkan TV di CMS</strong>.`, 'ok');
+      } catch (e) {
+        setFeedback('Gagal meminta kode: ' + escapeHtml(e.message), 'err');
+      }
+    }
+
+    async function claimCode() {
+      if (!sim.user) await loginAs('operator@signaflow.local', 'OperatorSignaFlow2026!');
+      if (!sim.pairingCode) return;
+      try {
+        const { data } = await callApi('/api/v1/devices/pair', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            pairingCode: sim.pairingCode,
+            name: 'TV Simulasi Golf',
+            location: 'Lobby Driving Range',
+            layoutMode: 'SPLIT_2_VERTICAL',
+            fallbackPlaylistId: sim.fallbackPlaylistId,
+          }),
+        });
+        sim.deviceId = data.device.id;
+        localStorage.setItem('sf_sim_devid', sim.deviceId);
+        logEvent('DEVICES PAIR', `${data.device.name} terpasang (${sim.user.role})`, 'ok');
+
+        const statusRes = await callApi('/api/v1/device/pair/status?deviceKey=' + encodeURIComponent(sim.deviceKey));
+        if (statusRes.data.deviceToken) {
+          sim.deviceToken = statusRes.data.deviceToken;
+          localStorage.setItem('sf_sim_token', sim.deviceToken);
+          await bootKiosk(sim.deviceToken);
+          setFeedback(`TV <strong>"${escapeHtml(data.device.name)}"</strong> berhasil terpasang dan langsung menayangkan konten! Klik <strong>Lanjut Alur Berikutnya →</strong>.`, 'ok');
+        }
+      } catch (e) {
+        setFeedback('Gagal klaim kode: ' + escapeHtml(e.message), 'err');
+      }
+    }
+
+    function resetDemoTv() {
+      const k = crypto.randomUUID();
+      localStorage.setItem('sf_sim_key', k);
+      sim.deviceKey = 'sim-flow-' + k;
+      handleLocalUnpair();
+      setFeedback('Mode TV baru diaktifkan. Klik <strong>1. TV Minta Kode 6 Digit</strong> untuk demo pairing lagi.', 'warn');
+    }
+
+    async function bootKiosk(token) {
+      document.getElementById('pair-pill').textContent = 'TV Terpasang';
+      document.getElementById('pair-pill').className = 'pill ok';
+      document.getElementById('kiosk-pairing').classList.add('hidden');
+      document.getElementById('kiosk-zones').classList.remove('hidden');
+      await fetchManifest(token);
+      connectSSE(token);
+    }
+
+    async function fetchManifest(token) {
+      if (sim.offlineMode) return;
+      const res = await fetch('/api/v1/device/manifest', {
+        headers: { Authorization: 'Bearer ' + token },
+      });
+      if (res.status === 401) {
+        handleLocalUnpair();
+        return;
+      }
+      const json = await res.json();
+      if (!json.ok) return;
+      sim.manifest = json.data;
+      sim.deviceId = json.data.deviceId;
+      localStorage.setItem('sf_sim_devid', sim.deviceId);
+      document.getElementById('manifest-hash-pill').textContent = 'Hash: ' + sim.manifest.manifestHash.slice(0, 12) + '...';
+      document.getElementById('manifest-pre').textContent = JSON.stringify(sim.manifest, null, 2);
+      logEvent('MANIFEST', `Layout=${sim.manifest.layoutMode}, Zona=${sim.manifest.layout?.zones?.length || 1}`, 'ok');
+      renderKiosk();
+    }
+
+    function connectSSE(token) {
+      if (sim.sseAbort) sim.sseAbort.abort();
+      if (sim.offlineMode) return;
+      sim.sseAbort = new AbortController();
+
+      fetch('/api/v1/device/stream', {
+        headers: { Authorization: 'Bearer ' + token },
+        signal: sim.sseAbort.signal,
+      })
+        .then(async (res) => {
+          if (!res.body) return;
+          const reader = res.body.getReader();
+          const dec = new TextDecoder();
+          let buf = '';
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            buf += dec.decode(value, { stream: true });
+            const parts = buf.split('\n\n');
+            buf = parts.pop() || '';
+            for (const msg of parts) {
+              const line = msg.split('\n').find((l) => l.startsWith('data: '));
+              if (!line) continue;
+              const ev = JSON.parse(line.slice(6));
+              if (ev.type === 'PING') continue;
+              logEvent('SSE', ev.type + (ev.command ? ` (${ev.command})` : ''), 'info');
+              if (ev.type === 'MANIFEST_UPDATED') {
+                await fetchManifest(token);
+              } else if (ev.type === 'REMOTE_COMMAND') {
+                if (ev.command === 'UNPAIR_DEVICE') handleLocalUnpair();
+                else if (ev.command === 'SYNC_MANIFEST') await fetchManifest(token);
+              }
+            }
+          }
+        })
+        .catch((err) => {
+          if (err.name !== 'AbortError' && !sim.offlineMode) {
+            setTimeout(() => connectSSE(token), 3000);
+          }
+        });
+    }
+
+    function handleLocalUnpair() {
+      localStorage.removeItem('sf_sim_token');
+      localStorage.removeItem('sf_sim_devid');
+      sim.deviceToken = null;
+      sim.deviceId = null;
+      sim.pairingCode = null;
+      sim.manifest = null;
+      if (sim.sseAbort) sim.sseAbort.abort();
+      document.getElementById('pair-pill').textContent = 'TV Belum Dipasang';
+      document.getElementById('pair-pill').className = 'pill';
+      document.getElementById('btn-auto-pair').disabled = true;
+      document.getElementById('kiosk-pairing').classList.remove('hidden');
+      document.getElementById('kiosk-zones').classList.add('hidden');
+      document.getElementById('kiosk-gs').classList.add('hidden');
+      document.getElementById('kiosk-code').textContent = '------';
+      document.getElementById('tv-meta').textContent = 'Layout aktif: -';
+      document.getElementById('manifest-pre').textContent = 'Belum ada manifest.';
+    }
+
+    async function switchLayoutCode(layoutMode) {
+      if (!sim.deviceId) {
+        setFeedback('Pasang TV terlebih dahulu di <strong>Alur 2</strong> sebelum mengganti layout.', 'warn');
+        return;
+      }
+      try {
+        await callApi('/api/v1/devices/' + sim.deviceId, {
+          method: 'PATCH',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ layoutMode }),
+        });
+        logEvent('LAYOUT', `Diubah ke ${layoutMode}`, 'ok');
+        setFeedback(`Layout TV diubah ke <strong>${escapeHtml(layoutMode)}</strong> dan langsung dikirim ke layar kanan via SSE.`, 'ok');
+      } catch (e) {
+        setFeedback('Gagal ganti layout: ' + escapeHtml(e.message), 'err');
+      }
+    }
+
+    async function demoCustomNonOverlap() {
+      if (!sim.user) await loginAs('operator@signaflow.local', 'OperatorSignaFlow2026!');
+      try {
+        const list = await callApi('/api/v1/layouts');
+        let target = (list.data.items || []).find((l) => l.code === 'CUSTOM_GOLF_16_9');
+        if (!target) {
+          const created = await callApi('/api/v1/layouts', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              code: 'CUSTOM_GOLF_16_9',
+              name: 'TV Lobby 16:9 (3 Zona)',
+              description: 'Contoh layout TV landscape 1920x1080 anti saling timpa',
+              canvasWidth: 1920,
+              canvasHeight: 1080,
+              zones: [
+                { code: 'LEFT_MAIN', label: 'Utama Kiri', x: 0, y: 0, width: 1280, height: 1080 },
+                { code: 'RIGHT_TOP', label: 'Info Atas', x: 1280, y: 0, width: 640, height: 540 },
+                { code: 'RIGHT_BOTTOM', label: 'Promo Bawah', x: 1280, y: 540, width: 640, height: 540 },
+              ],
+            }),
+          });
+          target = created.data.layout;
+        }
+        if (sim.deviceId) {
+          await callApi('/api/v1/devices/' + sim.deviceId, {
+            method: 'PATCH',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ layoutId: target.id }),
+          });
+        }
+        logEvent('CUSTOM LAYOUT', `${target.canvasWidth}x${target.canvasHeight} (3 zona aman)`, 'ok');
+        setFeedback(`Layout custom <strong>1920×1080 (3 Zona Rapi)</strong> lolos validasi anti-timpa dan langsung diterapkan ke layar TV!`, 'ok');
+      } catch (e) {
+        setFeedback('Gagal membuat layout custom: ' + escapeHtml(e.message), 'err');
+      }
+    }
+
+    async function demoOverlapRejected() {
+      if (!sim.user) await loginAs('operator@signaflow.local', 'OperatorSignaFlow2026!');
+      try {
+        let layoutId = sim.manifest?.layout?.id;
+        if (!layoutId) {
+          const list = await callApi('/api/v1/layouts');
+          layoutId = list.data.items?.[0]?.id;
+        }
+        await callApi(`/api/v1/layouts/${layoutId}/zones`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            code: 'TEST_OVERLAP_BOX',
+            label: 'Zona Menimpa',
+            x: 80,
+            y: 80,
+            width: 500,
+            height: 500,
+          }),
+        });
+      } catch (err) {
+        if (err.code === 'ZONE_OVERLAP') {
+          setFeedback(`<strong>DITOLAK SERVER (400 ZONE_OVERLAP):</strong> ${escapeHtml(err.message)}`, 'ok');
+          return;
+        }
+        setFeedback(`Ditolak server (${escapeHtml(err.code || String(err.status))}): ${escapeHtml(err.message)}`, 'warn');
+      }
+    }
+
+    function formatLocalYmd(d) {
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    async function pushGreenSpeed(customRange) {
+      if (!sim.user) await loginAs('operator@signaflow.local', 'OperatorSignaFlow2026!');
+      const today = formatLocalYmd(new Date());
+      const startTime = customRange ? customRange.startTime : document.getElementById('sim-gs-start').value;
+      const endTime = customRange ? customRange.endTime : document.getElementById('sim-gs-end').value;
+      try {
+        await callApi('/api/v1/green-speeds', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            title: 'Green Speed Live',
+            speedText: document.getElementById('sim-gs-speed').value,
+            notes: `Update oleh ${sim.user.role}`,
+            measuredAt: new Date().toISOString(),
+            deviceId: null,
+            startDate: today,
+            endDate: null,
+            daysOfWeek: [0,1,2,3,4,5,6],
+            startTime,
+            endTime,
+            priority: 95,
+            isActive: true,
+          }),
+        });
+        logEvent('GREEN SPEED', `${startTime}-${endTime}`, 'ok');
+        if (customRange) {
+          setFeedback(`Diset di luar jam sekarang (${escapeHtml(startTime)}–${escapeHtml(endTime)}): lihat di TV kanan, bar Green Speed otomatis hilang.`, 'warn');
+        } else {
+          setFeedback(`Green Speed disimpan untuk jam <strong>${escapeHtml(startTime)}–${escapeHtml(endTime)}</strong> dan langsung muncul di bawah layar TV.`, 'ok');
+        }
+      } catch (e) {
+        setFeedback('Gagal simpan Green Speed: ' + escapeHtml(e.message), 'err');
+      }
+    }
+
+    async function hideGreenSpeedByTime() {
+      const nowH = new Date().getHours();
+      const otherH = String((nowH + 2) % 24).padStart(2, '0');
+      const otherEnd = String((nowH + 3) % 24 || 23).padStart(2, '0');
+      const startTime = `${otherH}:00`;
+      const endTime = otherEnd > startTime ? `${otherEnd}:00` : '23:59';
+      await pushGreenSpeed({ startTime, endTime });
+    }
+
+    async function testFakeUpload() {
+      if (!sim.user) await loginAs('operator@signaflow.local', 'OperatorSignaFlow2026!');
+      const fd = new FormData();
+      fd.append('file', new File(['<html><' + 'script>alert(1)<' + '/script></html>'], 'hacked.jpg', { type: 'image/jpeg' }));
+      fd.append('title', 'File Berbahaya');
+      try {
+        await callApi('/api/v1/media', { method: 'POST', body: fd });
+      } catch (err) {
+        setFeedback(`<strong>PENGAMAN BERHASIL (HTTP ${err.status}):</strong> Server memblokir file HTML yang disamarkan sebagai <code>.jpg</code> lewat pengecekan Magic Bytes.`, 'ok');
+      }
+    }
+
+    async function testDeleteMedia() {
+      if (!sim.user) {
+        setFeedback('Login dulu di Alur 1 (coba sebagai OPERATOR lalu ulangi sebagai ADMIN).', 'warn');
+        return;
+      }
+      const asset = sim.manifest?.requiredAssets?.[0];
+      if (!asset) {
+        setFeedback('Pastikan Data Demo (Alur 1) dan Pairing TV (Alur 2) sudah dijalankan dulu.', 'warn');
+        return;
+      }
+      try {
+        await callApi('/api/v1/media/' + asset.id, { method: 'DELETE' });
+      } catch (err) {
+        if (err.status === 403) {
+          setFeedback('<strong>RBAC BERHASIL (403 FORBIDDEN):</strong> Akun <strong>OPERATOR</strong> dilarang menghapus media. Coba login ADMIN untuk melihat lapis pengaman berikutnya.', 'ok');
+        } else if (err.status === 409) {
+          setFeedback('<strong>RELASI RESTRICT BERHASIL (409 MEDIA_IN_USE):</strong> Walau login <strong>ADMIN</strong>, media yang sedang dipakai playlist TV tetap tidak bisa sembarangan dihapus.', 'ok');
+        } else {
+          setFeedback(`Server merespons ${err.status}: ${escapeHtml(err.message)}`, 'warn');
+        }
+      }
+    }
+
+    function toggleOfflineSim() {
+      sim.offlineMode = !sim.offlineMode;
+      const pill = document.getElementById('kiosk-net-pill');
+      const btn = document.getElementById('btn-offline-toggle');
+      if (sim.offlineMode) {
+        if (sim.sseAbort) sim.sseAbort.abort();
+        pill.textContent = 'Offline (Cache)';
+        pill.className = 'pill warn';
+        btn.textContent = '3. Sambungkan Wi-Fi TV Kembali';
+        logEvent('OFFLINE', 'Simulasi Wi-Fi putus aktif', 'warn');
+        setFeedback('<strong>Wi-Fi TV Diputus:</strong> Lihat layar TV di kanan — konten dan pergantian jadwal tetap berjalan normal dari cache Manifest lokal.', 'warn');
+      } else {
+        pill.textContent = 'Online';
+        pill.className = 'pill ok';
+        btn.textContent = '3. Simulasikan Wi-Fi TV Putus';
+        logEvent('ONLINE', 'Wi-Fi tersambung kembali', 'ok');
+        if (sim.deviceToken) {
+          fetchManifest(sim.deviceToken);
+          connectSSE(sim.deviceToken);
+        }
+        setFeedback('Wi-Fi tersambung kembali dan TV otomatis sinkronisasi ulang dengan server.', 'ok');
+      }
+    }
+
+    function isActiveNow(entry) {
+      const now = new Date();
+      const ymd = formatLocalYmd(now);
+      const day = now.getDay();
+      const hhmm = now.toTimeString().slice(0, 5);
+      if (ymd < entry.startDate) return false;
+      if (entry.endDate && ymd > entry.endDate) return false;
+      if (!entry.daysOfWeek.includes(day)) return false;
+      return hhmm >= entry.startTime && hhmm < entry.endTime;
+    }
+
+    function renderKiosk() {
+      Object.values(sim.zoneTimers).forEach((t) => clearTimeout(t));
+      const bezel = document.getElementById('tv-bezel');
+      const container = document.getElementById('kiosk-zones');
+      container.innerHTML = '';
+      if (!sim.manifest) return;
+
+      const layout = sim.manifest.layout || {
+        name: sim.manifest.layoutMode,
+        canvasWidth: 1080,
+        canvasHeight: 1920,
+        zones: [{ id: 'full', code: 'FULL', x: 0, y: 0, width: 1080, height: 1920 }],
+      };
+
+      const cw = layout.canvasWidth || 1080;
+      const ch = layout.canvasHeight || 1920;
+      if (cw > ch) {
+        bezel.style.width = '320px';
+        bezel.style.height = Math.round((320 * ch) / cw) + 'px';
+      } else {
+        bezel.style.height = '498px';
+        bezel.style.width = Math.min(320, Math.round((498 * cw) / ch)) + 'px';
+      }
+
+      document.getElementById('tv-meta').textContent = `Layout aktif: ${layout.name || layout.code} (${cw}×${ch} px • ${layout.zones.length} zona)`;
+
+      for (const slot of layout.zones) {
+        const div = document.createElement('div');
+        div.className = 'tv-zone';
+        div.style.left = ((slot.x / cw) * 100) + '%';
+        div.style.top = ((slot.y / ch) * 100) + '%';
+        div.style.width = ((slot.width / cw) * 100) + '%';
+        div.style.height = ((slot.height / ch) * 100) + '%';
+
+        const tag = document.createElement('div');
+        tag.className = 'zone-tag';
+        tag.textContent = `${slot.code} (${slot.width}×${slot.height})`;
+        div.appendChild(tag);
+        container.appendChild(div);
+
+        const match = sim.manifest.schedules
+          .filter((s) => (s.zoneId === slot.id || s.zone === slot.code) && isActiveNow(s))
+          .sort((a, b) => b.priority - a.priority)[0];
+        const playlist = match?.playlist || (layout.zones.length === 1 || slot.code === 'FULL' ? sim.manifest.fallbackPlaylist : null);
+        playLoop(div, tag, playlist, 0, slot.id || slot.code);
+      }
+
+      const gsBar = document.getElementById('kiosk-gs');
+      const activeGs = (sim.manifest.greenSpeeds || []).filter(isActiveNow).sort((a, b) => b.priority - a.priority)[0];
+      if (!activeGs) {
+        gsBar.classList.add('hidden');
+      } else {
+        document.getElementById('kiosk-gs-title').textContent = activeGs.title;
+        document.getElementById('kiosk-gs-notes').textContent = activeGs.notes || '';
+        document.getElementById('kiosk-gs-speed').textContent = activeGs.speedText;
+        document.getElementById('kiosk-gs-time').textContent = 'Diukur ' + new Date(activeGs.measuredAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        gsBar.classList.remove('hidden');
+      }
+    }
+
+    function playLoop(div, tag, playlist, idx, key) {
+      if (!playlist || !playlist.items?.length) {
+        div.innerHTML = '';
+        div.appendChild(tag);
+        const empty = document.createElement('div');
+        empty.style.padding = '8px';
+        empty.textContent = 'Zona kosong (belum ada jadwal)';
+        div.appendChild(empty);
+        return;
+      }
+      const item = playlist.items[idx % playlist.items.length];
+      const a = item.mediaAsset;
+      div.innerHTML = '';
+      div.appendChild(tag);
+
+      if (a.type === 'IMAGE') {
+        const img = document.createElement('img');
+        img.src = a.publicUrl;
+        img.style.objectFit = a.fitMode === 'CONTAIN' ? 'contain' : 'cover';
+        div.appendChild(img);
+        sim.zoneTimers[key] = setTimeout(() => playLoop(div, tag, playlist, idx + 1, key), item.durationSeconds * 1000);
+      } else {
+        const vid = document.createElement('video');
+        vid.src = a.publicUrl;
+        vid.autoplay = true;
+        vid.muted = true;
+        vid.playsInline = true;
+        vid.style.objectFit = a.fitMode === 'CONTAIN' ? 'contain' : 'cover';
+        vid.onended = () => playLoop(div, tag, playlist, idx + 1, key);
+        div.appendChild(vid);
+      }
+    }
+
+    function escapeHtml(s) {
+      return String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+    }
+
+    checkAuthOnLoad();
+  </script>
+</body>
+</html>

@@ -70,7 +70,7 @@ export async function GET(request: NextRequest) {
 }
 
 export async function POST(request: Request) {
-  const auth = await requireAdminSession();
+  const auth = await requireAdminSession(['ADMIN']);
   if (!auth.ok) return auth.response;
 
   const parsed = await parseJsonBody(request, upsertScreenLayoutSchema);

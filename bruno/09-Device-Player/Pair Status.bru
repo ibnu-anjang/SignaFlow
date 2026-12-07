@@ -1,0 +1,22 @@
+meta {
+  name: Pair Status
+  type: http
+  seq: 2
+}
+
+get {
+  url: {{baseUrl}}/api/v1/device/pair/status?deviceKey={{deviceKey}}
+  body: none
+  auth: none
+}
+
+params:query {
+  deviceKey: {{deviceKey}}
+}
+
+script:post-response {
+  const token = res.getBody()?.data?.deviceToken;
+  if (token) {
+    bru.setEnvVar("deviceToken", token);
+  }
+}

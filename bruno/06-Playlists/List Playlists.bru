@@ -1,0 +1,18 @@
+meta {
+  name: List Playlists
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/v1/playlists
+  body: none
+  auth: none
+}
+
+script:post-response {
+  const playlists = res.getBody()?.data;
+  if (Array.isArray(playlists) && playlists.length > 0 && !bru.getEnvVar("playlistId")) {
+    bru.setEnvVar("playlistId", playlists[0].id);
+  }
+}

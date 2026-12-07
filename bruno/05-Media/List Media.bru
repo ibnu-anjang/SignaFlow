@@ -1,0 +1,18 @@
+meta {
+  name: List Media
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/v1/media
+  body: none
+  auth: none
+}
+
+script:post-response {
+  const items = res.getBody()?.data;
+  if (Array.isArray(items) && items.length > 0 && !bru.getEnvVar("mediaId")) {
+    bru.setEnvVar("mediaId", items[0].id);
+  }
+}

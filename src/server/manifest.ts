@@ -54,6 +54,7 @@ export async function buildDeviceManifest(
         isActive: true,
         OR: [{ deviceId: device.id }, { deviceId: null }],
         playlist: { isActive: true },
+        zone: { layoutId: resolvedLayout.id },
       },
       orderBy: [{ priority: 'desc' }, { updatedAt: 'desc' }],
       include: {
@@ -68,7 +69,7 @@ export async function buildDeviceManifest(
         isActive: true,
         OR: [{ deviceId: device.id }, { deviceId: null }],
       },
-      orderBy: [{ priority: 'desc' }, { measuredAt: 'desc' }],
+      orderBy: [{ priority: 'desc' }, { updatedAt: 'desc' }, { measuredAt: 'desc' }],
     }),
   ]);
 

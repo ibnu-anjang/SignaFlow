@@ -1,0 +1,27 @@
+meta {
+  name: Create Playlist
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/v1/playlists
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "name": "Playlist Tes Bruno",
+    "description": "Dibuat dari Bruno",
+    "isActive": true,
+    "items": [
+      {
+        "mediaAssetId": "{{mediaId}}",
+        "sortOrder": 0,
+        "durationSeconds": 10,
+        "transition": "CROSSFADE"
+      }
+    ]
+  }
+}

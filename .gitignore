@@ -1,5 +1,7 @@
 # Dependencies
 node_modules/
+desktop-kiosk/node_modules/
+desktop-kiosk/dist/
 .pnp
 .pnp.js
 
@@ -46,6 +48,9 @@ next-env.d.ts
 # OS & IDE specific files
 .DS_Store
 Thumbs.db
+
+# Private handover / internal notes (NEVER commit)
+PRIVATE-HANDOVER-*.md
 .vscode/*
 !.vscode/extensions.json
 !.vscode/settings.json

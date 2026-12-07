@@ -78,7 +78,7 @@ async function renderSvgPoster(
 }
 
 export async function POST() {
-  const auth = await requireAdminSession();
+  const auth = await requireAdminSession(['ADMIN']);
   if (!auth.ok) return auth.response;
 
   await ensureSystemLayouts();

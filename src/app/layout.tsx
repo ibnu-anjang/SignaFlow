@@ -2,8 +2,8 @@ import type { Metadata } from 'next';
 import './globals.css';
 
 export const metadata: Metadata = {
-  title: 'SignaFlow — Digital Signage Platform',
-  description: 'Platform Digital Signage Offline-First untuk Layar Kiosk Vertikal 9:16',
+  title: 'SignaFlow — Digital Signage CMS',
+  description: 'Platform Digital Signage Offline-First dengan Layout & Zona Dinamis',
 };
 
 export default function RootLayout({
@@ -13,9 +13,7 @@ export default function RootLayout({
 }>) {
   return (
     <html lang="id">
-      <body className="antialiased bg-neutral-950 text-neutral-100">
-        {children}
-      </body>
+      <body className="antialiased min-h-screen">{children}</body>
     </html>
   );
 }

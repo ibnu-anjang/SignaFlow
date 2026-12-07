@@ -16,7 +16,7 @@ export async function PUT(
   request: Request,
   context: { params: Promise<{ id: string; zoneId: string }> },
 ) {
-  const auth = await requireAdminSession();
+  const auth = await requireAdminSession(['ADMIN']);
   if (!auth.ok) return auth.response;
 
   const { id, zoneId } = await context.params;

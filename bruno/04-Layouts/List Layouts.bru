@@ -1,0 +1,18 @@
+meta {
+  name: List Layouts
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/v1/layouts
+  body: none
+  auth: none
+}
+
+script:post-response {
+  const layouts = res.getBody()?.data;
+  if (Array.isArray(layouts) && layouts.length > 0 && !bru.getEnvVar("layoutId")) {
+    bru.setEnvVar("layoutId", layouts[0].id);
+  }
+}

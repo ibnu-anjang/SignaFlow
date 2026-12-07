@@ -52,12 +52,13 @@ export async function PUT(
     return apiError('PLAYLIST_NOT_FOUND', 'Playlist yang dipilih tidak ditemukan.', 404);
   }
 
+  let targetDevice: { id: string; name: string; layoutId: string | null } | null = null;
   if (data.deviceId) {
-    const device = await prisma.device.findUnique({
+    targetDevice = await prisma.device.findUnique({
       where: { id: data.deviceId },
-      select: { id: true },
+      select: { id: true, name: true, layoutId: true },
     });
-    if (!device) {
+    if (!targetDevice) {
       return apiError('DEVICE_NOT_FOUND', 'Perangkat Kiosk yang dipilih tidak ditemukan.', 404);
     }
   }
@@ -68,6 +69,18 @@ export async function PUT(
   });
   if (!resolvedZone) {
     return apiError('ZONE_NOT_FOUND', 'Zona layout yang dipilih tidak ditemukan.', 404);
+  }
+
+  if (targetDevice?.layoutId && resolvedZone.layoutId !== targetDevice.layoutId) {
+    const devLayout = await prisma.screenLayout.findUnique({
+      where: { id: targetDevice.layoutId },
+      select: { name: true, code: true },
+    });
+    return apiError(
+      'ZONE_LAYOUT_MISMATCH',
+      `Zona ${resolvedZone.code} tidak ada di layout TV "${targetDevice.name}" (${devLayout?.name ?? devLayout?.code ?? '-'}). Pilih zona yang sesuai layout TV tersebut.`,
+      400,
+    );
   }
 
   const updated = await prisma.schedule.update({
@@ -88,11 +101,47 @@ export async function PUT(
     include: scheduleInclude,
   });
 
-  if (existing.deviceId && existing.deviceId !== updated.deviceId) {
-    await notifyManifestUpdated(existing.deviceId);
+  if (!existing.deviceId || !updated.deviceId) {
+    await notifyManifestUpdated(null);
+  } else if (existing.deviceId !== updated.deviceId) {
+    await Promise.all([
+      notifyManifestUpdated(existing.deviceId),
+      notifyManifestUpdated(updated.deviceId),
+    ]);
+  } else {
+    await notifyManifestUpdated(updated.deviceId);
   }
-  await notifyManifestUpdated(updated.deviceId);
 
+  return apiOk({ schedule: mapSchedule(updated) });
+}
+
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  const auth = await requireAdminSession();
+  if (!auth.ok) return auth.response;
+
+  const { id } = await context.params;
+  if (!uuidSchema.safeParse(id).success) {
+    return apiError('INVALID_ID', 'Format ID jadwal tidak valid.', 400);
+  }
+
+  const parsed = await parseJsonBody(request, z.object({ isActive: z.boolean() }));
+  if (!parsed.ok) return parsed.response;
+
+  const existing = await prisma.schedule.findUnique({ where: { id } });
+  if (!existing) {
+    return apiError('SCHEDULE_NOT_FOUND', 'Jadwal tidak ditemukan.', 404);
+  }
+
+  const updated = await prisma.schedule.update({
+    where: { id },
+    data: { isActive: parsed.data.isActive },
+    include: scheduleInclude,
+  });
+
+  await notifyManifestUpdated(updated.deviceId);
   return apiOk({ schedule: mapSchedule(updated) });
 }
 

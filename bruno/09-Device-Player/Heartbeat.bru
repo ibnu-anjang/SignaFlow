@@ -1,0 +1,26 @@
+meta {
+  name: Heartbeat
+  type: http
+  seq: 4
+}
+
+post {
+  url: {{baseUrl}}/api/v1/device/heartbeat
+  body: json
+  auth: bearer
+}
+
+auth:bearer {
+  token: {{deviceToken}}
+}
+
+body:json {
+  {
+    "currentManifestHash": null,
+    "currentPlaylistId": null,
+    "currentMediaId": null,
+    "syncProgress": 100,
+    "freeStorageMb": 2048,
+    "uptimeSeconds": 120
+  }
+}

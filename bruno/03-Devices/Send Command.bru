@@ -1,0 +1,17 @@
+meta {
+  name: Send Command
+  type: http
+  seq: 3
+}
+
+post {
+  url: {{baseUrl}}/api/v1/devices/{{deviceId}}/command
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "command": "SYNC_MANIFEST"
+  }
+}

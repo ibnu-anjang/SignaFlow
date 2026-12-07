@@ -208,7 +208,8 @@
     function connectSSE(token) {
       fetch('/api/v1/device/stream', { headers: { Authorization: 'Bearer ' + token } })
         .then(async (res) => {
-          if (!res.body) return;
+          if (!res.ok || !res.body) throw new Error('SSE HTTP ' + res.status);
+          fetchManifest(token).catch(() => {});
           const reader = res.body.getReader();
           const dec = new TextDecoder();
           let buf = '';
@@ -221,7 +222,8 @@
             for (const msg of parts) {
               const dataLine = msg.split('\n').find((l) => l.startsWith('data: '));
               if (!dataLine) continue;
-              const ev = JSON.parse(dataLine.slice(6));
+              let ev;
+              try { ev = JSON.parse(dataLine.slice(6)); } catch { continue; }
               if (ev.type === 'MANIFEST_UPDATED') {
                 await fetchManifest(token);
               } else if (ev.type === 'REMOTE_COMMAND') {
@@ -236,6 +238,8 @@
               }
             }
           }
+          // Stream selesai (server restart / proxy putus) → sambung ulang
+          setTimeout(() => connectSSE(token), 4000);
         })
         .catch(() => setTimeout(() => connectSSE(token), 4000));
     }

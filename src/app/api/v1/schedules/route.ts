@@ -104,12 +104,13 @@ export async function POST(request: Request) {
     return apiError('PLAYLIST_NOT_FOUND', 'Playlist yang dipilih tidak ditemukan.', 404);
   }
 
+  let targetDevice: { id: string; name: string; layoutId: string | null } | null = null;
   if (data.deviceId) {
-    const device = await prisma.device.findUnique({
+    targetDevice = await prisma.device.findUnique({
       where: { id: data.deviceId },
-      select: { id: true },
+      select: { id: true, name: true, layoutId: true },
     });
-    if (!device) {
+    if (!targetDevice) {
       return apiError('DEVICE_NOT_FOUND', 'Perangkat Kiosk yang dipilih tidak ditemukan.', 404);
     }
   }
@@ -120,6 +121,18 @@ export async function POST(request: Request) {
   });
   if (!resolvedZone) {
     return apiError('ZONE_NOT_FOUND', 'Zona layout yang dipilih tidak ditemukan.', 404);
+  }
+
+  if (targetDevice?.layoutId && resolvedZone.layoutId !== targetDevice.layoutId) {
+    const devLayout = await prisma.screenLayout.findUnique({
+      where: { id: targetDevice.layoutId },
+      select: { name: true, code: true },
+    });
+    return apiError(
+      'ZONE_LAYOUT_MISMATCH',
+      `Zona ${resolvedZone.code} tidak ada di layout TV "${targetDevice.name}" (${devLayout?.name ?? devLayout?.code ?? '-'}). Pilih zona yang sesuai layout TV tersebut.`,
+      400,
+    );
   }
 
   const created = await prisma.schedule.create({

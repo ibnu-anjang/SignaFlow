@@ -1,0 +1,19 @@
+meta {
+  name: Pair Device (Admin)
+  type: http
+  seq: 2
+}
+
+post {
+  url: {{baseUrl}}/api/v1/devices/pair
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "pairingCode": "{{pairingCode}}",
+    "name": "TV Lobby Utama",
+    "location": "Lantai 1 - Lobby"
+  }
+}

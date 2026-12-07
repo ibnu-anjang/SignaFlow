@@ -1,0 +1,18 @@
+meta {
+  name: List Devices
+  type: http
+  seq: 1
+}
+
+get {
+  url: {{baseUrl}}/api/v1/devices
+  body: none
+  auth: none
+}
+
+script:post-response {
+  const devices = res.getBody()?.data;
+  if (Array.isArray(devices) && devices.length > 0 && !bru.getEnvVar("deviceId")) {
+    bru.setEnvVar("deviceId", devices[0].id);
+  }
+}

@@ -5,6 +5,7 @@ import { resolveLayoutByIdOrCode } from '@/server/layout-presets';
 import { notifyManifestUpdated } from '@/server/manifest';
 import { mapDeviceSummary } from '@/server/mappers';
 import { prisma } from '@/server/prisma';
+import { sendKioskEvent } from '@/server/sse';
 import { parseJsonBody, updateDeviceSchema } from '@/server/validators';
 
 const uuidSchema = z.string().uuid();
@@ -73,4 +74,31 @@ export async function PATCH(
   return apiOk({
     device: mapDeviceSummary(updated),
   });
+}
+
+export async function DELETE(
+  _request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  const auth = await requireAdminSession(['ADMIN']);
+  if (!auth.ok) return auth.response;
+
+  const { id } = await context.params;
+  if (!uuidSchema.safeParse(id).success) {
+    return apiError('INVALID_ID', 'Format ID perangkat tidak valid.', 400);
+  }
+
+  const existing = await prisma.device.findUnique({ where: { id }, select: { id: true, name: true } });
+  if (!existing) {
+    return apiError('DEVICE_NOT_FOUND', 'Perangkat Kiosk tidak ditemukan.', 404);
+  }
+
+  sendKioskEvent(id, {
+    type: 'REMOTE_COMMAND',
+    command: 'UNPAIR_DEVICE',
+    issuedAtMs: Date.now(),
+  });
+
+  await prisma.device.delete({ where: { id } });
+  return apiOk({ deletedId: id, name: existing.name });
 }

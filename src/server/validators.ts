@@ -111,6 +111,7 @@ export const upsertGreenSpeedSchema = z
     speedText: z.string().trim().min(1, 'Teks green speed wajib diisi').max(120),
     notes: z.string().trim().max(300).nullable().optional(),
     measuredAt: z.string().datetime({ message: 'measuredAt harus format ISO datetime yang valid' }),
+    replaceActive: z.boolean().optional(),
     ...scheduleTimingFields,
   })
   .refine((data) => data.startTime < data.endTime, {
@@ -172,6 +173,10 @@ export const deviceLogsBatchSchema = z.object({
   logs: z.array(deviceLogItemSchema).min(1).max(100),
 });
 
+export const bulkIdsSchema = z.object({
+  ids: z.array(z.string().uuid('Format ID tidak valid')).min(1, 'Pilih minimal 1 item.'),
+});
+
 export async function parseJsonBody<T extends z.ZodTypeAny>(
   request: Request,
   schema: T,
@@ -191,11 +196,12 @@ export async function parseJsonBody<T extends z.ZodTypeAny>(
 
   const parsed = schema.safeParse(raw);
   if (!parsed.success) {
+    const firstIssue = parsed.error.issues[0];
     return {
       ok: false,
       response: apiError(
         'VALIDATION_ERROR',
-        'Data request tidak valid.',
+        firstIssue?.message || 'Data request tidak valid.',
         400,
         parsed.error.flatten().fieldErrors,
       ),

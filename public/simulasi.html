@@ -425,7 +425,8 @@
 
           <div class="btn-row">
             <button class="primary" onclick="pushGreenSpeed()">Simpan &amp; Tampilkan di TV Sekarang</button>
-            <button class="warn" onclick="hideGreenSpeedByTime()">Tes di Luar Jam Tayang (Banner Hilang)</button>
+            <button class="warn" onclick="hideGreenSpeedByTime()">Tes di Luar Jam Tayang</button>
+            <button class="danger" onclick="disableAllGreenSpeed()">Nonaktifkan Banner di TV</button>
           </div>
         </div>
 
@@ -525,7 +526,16 @@
       fallbackPlaylistId: null,
       sseAbort: null,
       zoneTimers: {},
+      zoneEls: {},
+      lastPlaylistSig: {},
+      layoutSig: null,
+      sseRetry: null,
+      hbTimer: null,
+      clockOffsetMs: 0,
     };
+
+    // Evaluasi ulang jam tayang jadwal & Green Speed tiap 15 detik (tanpa restart zona yang tidak berubah)
+    setInterval(() => { if (sim.manifest) renderKiosk(); }, 15000);
 
     function setFeedback(text, kind = 'ok') {
       const box = document.getElementById('step-feedback');
@@ -689,11 +699,44 @@
       document.getElementById('kiosk-zones').classList.remove('hidden');
       await fetchManifest(token);
       connectSSE(token);
+      sendHeartbeatSim(token);
+      if (sim.hbTimer) clearInterval(sim.hbTimer);
+      sim.hbTimer = setInterval(() => sendHeartbeatSim(sim.deviceToken), 30000);
+    }
+
+    async function sendHeartbeatSim(token) {
+      if (!token || sim.offlineMode) return;
+      try {
+        const res = await fetch('/api/v1/device/heartbeat', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + token },
+          body: JSON.stringify({
+            currentManifestHash: sim.manifest?.manifestHash || null,
+            currentPlaylistId: null,
+            currentMediaId: null,
+            syncProgress: 100,
+            freeStorageMb: 1024,
+            uptimeSeconds: Math.round(performance.now() / 1000),
+          }),
+        });
+        if (res.status === 401) { handleLocalUnpair(); return; }
+        const json = await res.json();
+        if (json.ok && json.data) {
+          if (typeof json.data.serverTimestampMs === 'number') {
+            sim.clockOffsetMs = json.data.serverTimestampMs - Date.now();
+          }
+          if (json.data.pendingCommand === 'UNPAIR_DEVICE') { handleLocalUnpair(); return; }
+          if (json.data.syncRequired || json.data.pendingCommand === 'SYNC_MANIFEST' || json.data.pendingCommand === 'CLEAR_CACHE') {
+            await fetchManifest(token);
+          }
+        }
+      } catch {}
     }
 
     async function fetchManifest(token) {
       if (sim.offlineMode) return;
       const res = await fetch('/api/v1/device/manifest', {
+        cache: 'no-store',
         headers: { Authorization: 'Bearer ' + token },
       });
       if (res.status === 401) {
@@ -703,6 +746,7 @@
       const json = await res.json();
       if (!json.ok) return;
       sim.manifest = json.data;
+      if (typeof json.data.serverTimestampMs === 'number') sim.clockOffsetMs = json.data.serverTimestampMs - Date.now();
       sim.deviceId = json.data.deviceId;
       localStorage.setItem('sf_sim_devid', sim.deviceId);
       document.getElementById('manifest-hash-pill').textContent = 'Hash: ' + sim.manifest.manifestHash.slice(0, 12) + '...';
@@ -713,44 +757,61 @@
 
     function connectSSE(token) {
       if (sim.sseAbort) sim.sseAbort.abort();
+      if (sim.sseRetry) { clearTimeout(sim.sseRetry); sim.sseRetry = null; }
       if (sim.offlineMode) return;
-      sim.sseAbort = new AbortController();
+      const ctrl = new AbortController();
+      sim.sseAbort = ctrl;
+      let watchdog = null;
+      const armWatchdog = () => {
+        if (watchdog) clearTimeout(watchdog);
+        watchdog = setTimeout(() => ctrl.abort(), 70000);
+      };
+      const retry = () => {
+        if (watchdog) clearTimeout(watchdog);
+        if (sim.sseAbort !== ctrl || sim.offlineMode || !sim.deviceToken) return;
+        logEvent('SSE', 'Koneksi terputus, menyambung ulang dalam 3 detik...', 'warn');
+        sim.sseRetry = setTimeout(() => connectSSE(sim.deviceToken), 3000);
+      };
 
       fetch('/api/v1/device/stream', {
         headers: { Authorization: 'Bearer ' + token },
-        signal: sim.sseAbort.signal,
+        signal: ctrl.signal,
       })
         .then(async (res) => {
-          if (!res.body) return;
+          if (res.status === 401) { handleLocalUnpair(); return; }
+          if (!res.ok || !res.body) { retry(); return; }
+          // Event yang terlewat saat putus tidak dikirim ulang → tarik manifest terbaru
+          fetchManifest(token).catch(() => {});
+          armWatchdog();
           const reader = res.body.getReader();
           const dec = new TextDecoder();
           let buf = '';
           while (true) {
             const { done, value } = await reader.read();
             if (done) break;
+            armWatchdog();
             buf += dec.decode(value, { stream: true });
             const parts = buf.split('\n\n');
             buf = parts.pop() || '';
             for (const msg of parts) {
               const line = msg.split('\n').find((l) => l.startsWith('data: '));
               if (!line) continue;
-              const ev = JSON.parse(line.slice(6));
+              let ev;
+              try { ev = JSON.parse(line.slice(6)); } catch { continue; }
               if (ev.type === 'PING') continue;
               logEvent('SSE', ev.type + (ev.command ? ` (${ev.command})` : ''), 'info');
               if (ev.type === 'MANIFEST_UPDATED') {
                 await fetchManifest(token);
               } else if (ev.type === 'REMOTE_COMMAND') {
-                if (ev.command === 'UNPAIR_DEVICE') handleLocalUnpair();
-                else if (ev.command === 'SYNC_MANIFEST') await fetchManifest(token);
+                if (ev.command === 'UNPAIR_DEVICE') { handleLocalUnpair(); return; }
+                else if (ev.command === 'SYNC_MANIFEST' || ev.command === 'CLEAR_CACHE') await fetchManifest(token);
+                else if (ev.command === 'RELOAD_PLAYER') { sim.lastPlaylistSig = {}; await fetchManifest(token); }
               }
             }
           }
+          retry();
         })
-        .catch((err) => {
-          if (err.name !== 'AbortError' && !sim.offlineMode) {
-            setTimeout(() => connectSSE(token), 3000);
-          }
-        });
+        .catch(() => retry());
     }
 
     function handleLocalUnpair() {
@@ -760,7 +821,13 @@
       sim.deviceId = null;
       sim.pairingCode = null;
       sim.manifest = null;
+      sim.layoutSig = null;
+      sim.lastPlaylistSig = {};
+      Object.values(sim.zoneTimers).forEach((t) => clearTimeout(t));
+      if (sim.sseRetry) { clearTimeout(sim.sseRetry); sim.sseRetry = null; }
+      if (sim.hbTimer) { clearInterval(sim.hbTimer); sim.hbTimer = null; }
       if (sim.sseAbort) sim.sseAbort.abort();
+      document.getElementById('kiosk-zones').innerHTML = '';
       document.getElementById('pair-pill').textContent = 'TV Belum Dipasang';
       document.getElementById('pair-pill').className = 'pill';
       document.getElementById('btn-auto-pair').disabled = true;
@@ -883,16 +950,34 @@
             endTime,
             priority: 95,
             isActive: true,
+            replaceActive: true,
           }),
         });
-        logEvent('GREEN SPEED', `${startTime}-${endTime}`, 'ok');
+        if (sim.deviceToken && !sim.offlineMode) await fetchManifest(sim.deviceToken);
+        logEvent('GREEN SPEED', `${startTime}-${endTime} (replaceActive)`, 'ok');
         if (customRange) {
-          setFeedback(`Diset di luar jam sekarang (${escapeHtml(startTime)}–${escapeHtml(endTime)}): lihat di TV kanan, bar Green Speed otomatis hilang.`, 'warn');
+          setFeedback(`Diset di luar jam sekarang (${escapeHtml(startTime)}–${escapeHtml(endTime)}) & data lama dinonaktifkan: bar Green Speed di TV kanan langsung hilang!`, 'warn');
         } else {
-          setFeedback(`Green Speed disimpan untuk jam <strong>${escapeHtml(startTime)}–${escapeHtml(endTime)}</strong> dan langsung muncul di bawah layar TV.`, 'ok');
+          setFeedback(`Green Speed <strong>"${escapeHtml(document.getElementById('sim-gs-speed').value)}"</strong> langsung menggantikan yang lama & tampil di layar TV.`, 'ok');
         }
       } catch (e) {
         setFeedback('Gagal simpan Green Speed: ' + escapeHtml(e.message), 'err');
+      }
+    }
+
+    async function disableAllGreenSpeed() {
+      if (!sim.user) await loginAs('operator@signaflow.local', 'OperatorSignaFlow2026!');
+      try {
+        const { data } = await callApi('/api/v1/green-speeds/disable-all', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ deviceId: null }),
+        });
+        if (sim.deviceToken && !sim.offlineMode) await fetchManifest(sim.deviceToken);
+        logEvent('GREEN SPEED OFF', `${data.disabledCount} banner dinonaktifkan`, 'warn');
+        setFeedback(`<strong>Green Speed Dinonaktifkan:</strong> ${data.disabledCount} data aktif dimatikan. Banner di layar TV kanan langsung hilang.`, 'warn');
+      } catch (e) {
+        setFeedback('Gagal menonaktifkan Green Speed: ' + escapeHtml(e.message), 'err');
       }
     }
 
@@ -965,22 +1050,29 @@
     }
 
     function isActiveNow(entry) {
-      const now = new Date();
+      const now = new Date(Date.now() + (sim.clockOffsetMs || 0));
       const ymd = formatLocalYmd(now);
       const day = now.getDay();
       const hhmm = now.toTimeString().slice(0, 5);
       if (ymd < entry.startDate) return false;
       if (entry.endDate && ymd > entry.endDate) return false;
       if (!entry.daysOfWeek.includes(day)) return false;
+      if (entry.endTime === '23:59' || entry.endTime === '24:00') return hhmm >= entry.startTime;
       return hhmm >= entry.startTime && hhmm < entry.endTime;
     }
 
+    // Render diferensial: zona yang playlist-nya tidak berubah TIDAK di-restart (mencegah slide loncat ke awal
+    // setiap kali ada update Green Speed / manifest lain).
     function renderKiosk() {
-      Object.values(sim.zoneTimers).forEach((t) => clearTimeout(t));
       const bezel = document.getElementById('tv-bezel');
       const container = document.getElementById('kiosk-zones');
-      container.innerHTML = '';
-      if (!sim.manifest) return;
+      if (!sim.manifest) {
+        Object.values(sim.zoneTimers).forEach((t) => clearTimeout(t));
+        container.innerHTML = '';
+        sim.layoutSig = null;
+        sim.lastPlaylistSig = {};
+        return;
+      }
 
       const layout = sim.manifest.layout || {
         name: sim.manifest.layoutMode,
@@ -991,38 +1083,60 @@
 
       const cw = layout.canvasWidth || 1080;
       const ch = layout.canvasHeight || 1920;
-      if (cw > ch) {
-        bezel.style.width = '320px';
-        bezel.style.height = Math.round((320 * ch) / cw) + 'px';
-      } else {
-        bezel.style.height = '498px';
-        bezel.style.width = Math.min(320, Math.round((498 * cw) / ch)) + 'px';
+      const layoutSig = JSON.stringify([cw, ch, layout.zones.map((z) => [z.id, z.x, z.y, z.width, z.height])]);
+      if (sim.layoutSig !== layoutSig) {
+        sim.layoutSig = layoutSig;
+        sim.lastPlaylistSig = {};
+        Object.values(sim.zoneTimers).forEach((t) => clearTimeout(t));
+        container.innerHTML = '';
+        sim.zoneEls = {};
+        if (cw > ch) {
+          bezel.style.width = '320px';
+          bezel.style.height = Math.round((320 * ch) / cw) + 'px';
+        } else {
+          bezel.style.height = '498px';
+          bezel.style.width = Math.min(320, Math.round((498 * cw) / ch)) + 'px';
+        }
+        for (const slot of layout.zones) {
+          const div = document.createElement('div');
+          div.className = 'tv-zone';
+          div.style.left = ((slot.x / cw) * 100) + '%';
+          div.style.top = ((slot.y / ch) * 100) + '%';
+          div.style.width = ((slot.width / cw) * 100) + '%';
+          div.style.height = ((slot.height / ch) * 100) + '%';
+          const tag = document.createElement('div');
+          tag.className = 'zone-tag';
+          tag.textContent = `${slot.code} (${slot.width}×${slot.height})`;
+          div.appendChild(tag);
+          container.appendChild(div);
+          sim.zoneEls[slot.id || slot.code] = { div, tag };
+        }
       }
 
       document.getElementById('tv-meta').textContent = `Layout aktif: ${layout.name || layout.code} (${cw}×${ch} px • ${layout.zones.length} zona)`;
 
       for (const slot of layout.zones) {
-        const div = document.createElement('div');
-        div.className = 'tv-zone';
-        div.style.left = ((slot.x / cw) * 100) + '%';
-        div.style.top = ((slot.y / ch) * 100) + '%';
-        div.style.width = ((slot.width / cw) * 100) + '%';
-        div.style.height = ((slot.height / ch) * 100) + '%';
-
-        const tag = document.createElement('div');
-        tag.className = 'zone-tag';
-        tag.textContent = `${slot.code} (${slot.width}×${slot.height})`;
-        div.appendChild(tag);
-        container.appendChild(div);
-
+        const key = slot.id || slot.code;
+        const els = sim.zoneEls[key];
+        if (!els) continue;
         const match = sim.manifest.schedules
           .filter((s) => (s.zoneId === slot.id || s.zone === slot.code) && isActiveNow(s))
           .sort((a, b) => b.priority - a.priority)[0];
         const playlist = match?.playlist || (layout.zones.length === 1 || slot.code === 'FULL' ? sim.manifest.fallbackPlaylist : null);
-        playLoop(div, tag, playlist, 0, slot.id || slot.code);
+        const sig = playlist ? `${playlist.id}:v${playlist.version}` : 'EMPTY';
+        if (sim.lastPlaylistSig[key] !== sig) {
+          sim.lastPlaylistSig[key] = sig;
+          if (sim.zoneTimers[key]) clearTimeout(sim.zoneTimers[key]);
+          playLoop(els.div, els.tag, playlist, 0, key);
+        }
       }
 
+      renderGreenSpeedBar();
+    }
+
+    function renderGreenSpeedBar() {
       const gsBar = document.getElementById('kiosk-gs');
+      if (!sim.manifest) { gsBar.classList.add('hidden'); return; }
       const activeGs = (sim.manifest.greenSpeeds || []).filter(isActiveNow).sort((a, b) => b.priority - a.priority)[0];
       if (!activeGs) {
         gsBar.classList.add('hidden');

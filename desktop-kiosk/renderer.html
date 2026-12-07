@@ -1,0 +1,575 @@
+<!doctype html>
+<html lang="id">
+<head>
+  <meta charset="UTF-8" />
+  <title>SignaFlow Kiosk Player</title>
+  <style>
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      background: #020617;
+      color: #f8fafc;
+      font-family: Inter, system-ui, -apple-system, sans-serif;
+      overflow: hidden;
+      user-select: none;
+    }
+    body.idle-cursor { cursor: none; }
+    body.idle-cursor .status-pill { opacity: 0; pointer-events: none; }
+    .hidden { display: none !important; }
+
+    /* PAIRING SCREEN */
+    .pairing-screen {
+      width: 100%;
+      height: 100%;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      text-align: center;
+      padding: 32px;
+      background: radial-gradient(circle at top, #13233b, #020617);
+    }
+    .brand { font-size: 20px; font-weight: 800; letter-spacing: 0.08em; color: #17c666; margin-bottom: 10px; }
+    .pair-sub { color: #94a3b8; font-size: 14px; max-width: 460px; }
+    .pair-digits {
+      font-family: monospace;
+      font-size: 72px;
+      font-weight: 800;
+      letter-spacing: 14px;
+      color: #17c666;
+      margin: 22px 0;
+      padding: 16px 28px;
+      border-radius: 16px;
+      background: rgba(15, 23, 42, 0.85);
+      border: 1px solid #334155;
+    }
+    .pair-err { color: #fca5a5; font-size: 13px; margin-top: 8px; max-width: 520px; }
+
+    /* STAGE VIEWPORT */
+    .stage-wrap {
+      width: 100vw;
+      height: 100vh;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      background: #020617;
+      overflow: hidden;
+    }
+    .stage {
+      position: relative;
+      background: #020617;
+      transform-origin: center center;
+    }
+    .zone-box {
+      position: absolute;
+      overflow: hidden;
+      background: #050b18;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .zone-box img, .zone-box video {
+      width: 100%;
+      height: 100%;
+      display: block;
+    }
+    .zone-empty { color: #64748b; font-size: 14px; text-align: center; padding: 16px; }
+
+    /* GREEN SPEED BAR */
+    .gs-bar {
+      position: absolute;
+      left: 20px;
+      right: 20px;
+      bottom: 20px;
+      z-index: 20;
+      background: rgba(6, 78, 59, 0.92);
+      border: 1px solid #17c666;
+      border-radius: 12px;
+      padding: 14px 20px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+    }
+    .gs-title { font-size: 12px; color: #a7f3d0; text-transform: uppercase; letter-spacing: 0.05em; }
+    .gs-notes { font-size: 14px; color: #e2e8f0; margin-top: 2px; }
+    .gs-speed { font-size: 28px; font-weight: 800; color: #6ee7b7; text-align: right; }
+    .gs-time { font-size: 11px; color: #cbd5e1; text-align: right; }
+
+    /* STATUS PILL */
+    .status-pill {
+      position: fixed;
+      top: 12px;
+      right: 12px;
+      z-index: 40;
+      background: rgba(15, 23, 42, 0.8);
+      border: 1px solid #334155;
+      color: #cbd5e1;
+      padding: 6px 12px;
+      border-radius: 999px;
+      font-size: 11px;
+      font-weight: 600;
+      cursor: pointer;
+      opacity: 0.85;
+      transition: opacity 0.4s;
+    }
+    .status-pill:hover { opacity: 1; border-color: #17c666; }
+    .status-pill.offline { border-color: #ffa21d; color: #fde68a; }
+
+    /* SETTINGS MODAL */
+    .modal-backdrop {
+      position: fixed;
+      inset: 0;
+      z-index: 60;
+      background: rgba(2, 6, 23, 0.78);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      padding: 20px;
+    }
+    .modal {
+      width: 100%;
+      max-width: 520px;
+      background: #1c232f;
+      border: 1px solid #334155;
+      border-radius: 14px;
+      padding: 22px;
+      color: #f8fafc;
+    }
+    .modal h3 { margin: 0 0 12px; font-size: 17px; }
+    label { display: block; font-size: 12px; color: #94a3b8; margin: 10px 0 4px; }
+    input[type="text"], input:not([type]), select {
+      width: 100%;
+      padding: 9px 11px;
+      border-radius: 8px;
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #f8fafc;
+      font-size: 13px;
+    }
+    .check-row {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      font-size: 13px;
+      color: #e2e8f0;
+      margin-top: 10px;
+      cursor: pointer;
+    }
+    .info-box {
+      background: #0f172a;
+      border: 1px solid #334155;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 12px;
+      color: #cbd5e1;
+      margin-top: 12px;
+      word-break: break-all;
+      line-height: 1.5;
+    }
+    .btn-row { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
+    button {
+      border: 1px solid #334155;
+      background: #0f172a;
+      color: #f8fafc;
+      padding: 8px 13px;
+      border-radius: 8px;
+      font-size: 12px;
+      font-weight: 600;
+      cursor: pointer;
+    }
+    button:hover { border-color: #94a3b8; }
+    button.primary { background: #7267ef; border-color: #7267ef; color: #ffffff; }
+    button.success { background: #17c666; border-color: #17c666; color: #052e16; }
+    button.danger { background: #ea4d4d; border-color: #ea4d4d; color: #ffffff; }
+  </style>
+</head>
+<body>
+  <button id="status-pill" class="status-pill" onclick="openSettings()" title="Klik atau tekan Ctrl+Shift+S untuk Pengaturan">
+    Memuat...
+  </button>
+
+  <section id="pairing-screen" class="pairing-screen">
+    <div class="brand">SIGNAFLOW DESKTOP KIOSK</div>
+    <div class="pair-sub">
+      Masukkan kode 6 digit ini di CMS Admin/Operator (<code>Perangkat TV</code>) untuk menghubungkan layar TV ini.
+    </div>
+    <div id="pairing-code" class="pair-digits">------</div>
+    <div id="pairing-status" class="pair-sub">Menghubungi server...</div>
+    <div id="pairing-error" class="pair-err hidden"></div>
+    <div class="btn-row" style="justify-content:center;margin-top:20px;">
+      <button class="primary" onclick="openSettings()">Ubah Alamat Server / Pengaturan</button>
+      <button onclick="window.kioskApi.toggleFullscreen()">Toggle Fullscreen (F11)</button>
+    </div>
+  </section>
+
+  <div id="stage-wrap" class="stage-wrap hidden">
+    <main id="stage" class="stage"></main>
+  </div>
+
+  <div id="gs-bar" class="gs-bar hidden">
+    <div>
+      <div id="gs-title" class="gs-title">Green Speed</div>
+      <div id="gs-notes" class="gs-notes"></div>
+    </div>
+    <div>
+      <div id="gs-speed" class="gs-speed"></div>
+      <div id="gs-time" class="gs-time"></div>
+    </div>
+  </div>
+
+  <!-- MODAL PENGATURAN (Ctrl+Shift+S) -->
+  <div id="settings-modal" class="modal-backdrop hidden">
+    <div class="modal">
+      <h3>Pengaturan SignaFlow Desktop Kiosk</h3>
+
+      <label>Alamat Server SignaFlow</label>
+      <input id="inp-server-url" placeholder="https://localhost atau https://192.168.x.x" />
+
+      <div style="display:grid;grid-template-columns:1fr 1fr;gap:10px;margin-top:6px;">
+        <div>
+          <label>Rotasi Layar TV</label>
+          <select id="inp-rotation">
+            <option value="0">0° (Normal)</option>
+            <option value="90">90° (Putar Kanan)</option>
+            <option value="180">180° (Terbalik)</option>
+            <option value="270">270° (Putar Kiri)</option>
+          </select>
+        </div>
+        <div style="display:flex;flex-direction:column;justify-content:flex-end;">
+          <label class="check-row" style="margin:0 0 8px;">
+            <input id="inp-preserve-aspect" type="checkbox" checked />
+            Jaga rasio aspek (tidak gepeng)
+          </label>
+        </div>
+      </div>
+
+      <label class="check-row">
+        <input id="inp-autostart" type="checkbox" />
+        Auto-start otomatis saat Windows menyala
+      </label>
+
+      <div class="info-box">
+        <div><strong>Status:</strong> <span id="set-status">-</span></div>
+        <div><strong>Progres Cache:</strong> <span id="set-cache">-</span></div>
+        <div><strong>Device Key:</strong> <span id="set-device-key">-</span></div>
+        <div><strong>Folder Cache Offline:</strong> <span id="set-media-dir">-</span></div>
+      </div>
+
+      <div class="btn-row">
+        <button class="success" onclick="saveSettings()">Simpan Pengaturan</button>
+        <button class="primary" onclick="window.kioskApi.openMediaFolder()">Buka Folder Media</button>
+        <button onclick="window.kioskApi.clearCache()">Unduh Ulang Cache</button>
+        <button onclick="window.kioskApi.toggleFullscreen()">Fullscreen (F11)</button>
+        <button onclick="resetPairing()">Reset Pairing</button>
+        <button class="danger" onclick="window.kioskApi.quitApp()">Keluar</button>
+        <button style="margin-left:auto;" onclick="closeSettings()">Tutup</button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    let currentState = null;
+    let builtLayoutKey = null;
+    const zoneElements = {};
+    const zoneActiveSig = {};
+    const zoneTimers = {};
+    let idleTimer = null;
+
+    function resetIdleCursor() {
+      document.body.classList.remove('idle-cursor');
+      if (idleTimer) clearTimeout(idleTimer);
+      idleTimer = setTimeout(() => {
+        const modalOpen = !document.getElementById('settings-modal').classList.contains('hidden');
+        const playing = !document.getElementById('stage-wrap').classList.contains('hidden');
+        if (!modalOpen && playing) {
+          document.body.classList.add('idle-cursor');
+        }
+      }, 3000);
+    }
+    window.addEventListener('pointermove', resetIdleCursor);
+    resetIdleCursor();
+
+    function formatLocalYmd(d) {
+      return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+    }
+
+    // Menggunakan clockOffsetMs dari serverTimestampMs & endTime 23:59 inklusif (tidak blank 1 menit!)
+    function isActiveNow(entry) {
+      const offset = currentState?.clockOffsetMs || 0;
+      const now = new Date(Date.now() + offset);
+      const ymd = formatLocalYmd(now);
+      const day = now.getDay();
+      const hhmm = now.toTimeString().slice(0, 5);
+      if (ymd < entry.startDate) return false;
+      if (entry.endDate && ymd > entry.endDate) return false;
+      if (!entry.daysOfWeek.includes(day)) return false;
+      if (entry.endTime === '23:59' || entry.endTime === '24:00') {
+        return hhmm >= entry.startTime;
+      }
+      return hhmm >= entry.startTime && hhmm < entry.endTime;
+    }
+
+    function resolveAssetUrl(asset) {
+      if (currentState?.localUrls?.[asset.id]) {
+        return currentState.localUrls[asset.id];
+      }
+      const base = (currentState?.serverUrl || 'https://localhost').replace(/\/+$/, '');
+      return base + asset.publicUrl;
+    }
+
+    function clearAllZoneTimers() {
+      Object.keys(zoneTimers).forEach((k) => {
+        clearTimeout(zoneTimers[k]);
+        delete zoneTimers[k];
+      });
+    }
+
+    function applyStageGeometry(cw, ch) {
+      const stage = document.getElementById('stage');
+      const rot = currentState?.rotationDeg || 0;
+      const preserve = currentState?.preserveAspect !== false;
+      const swapped = rot === 90 || rot === 270;
+      const availW = swapped ? window.innerHeight : window.innerWidth;
+      const availH = swapped ? window.innerWidth : window.innerHeight;
+
+      if (preserve) {
+        const scale = Math.min(availW / cw, availH / ch);
+        stage.style.width = Math.round(cw * scale) + 'px';
+        stage.style.height = Math.round(ch * scale) + 'px';
+      } else {
+        stage.style.width = availW + 'px';
+        stage.style.height = availH + 'px';
+      }
+      stage.style.transform = rot ? `rotate(${rot}deg)` : 'none';
+    }
+
+    function playZoneLoop(container, playlist, idx, zoneKey) {
+      if (zoneTimers[zoneKey]) {
+        clearTimeout(zoneTimers[zoneKey]);
+        delete zoneTimers[zoneKey];
+      }
+      if (!playlist || !playlist.items?.length) {
+        container.innerHTML = '<div class="zone-empty">Belum ada jadwal aktif di zona ini</div>';
+        return;
+      }
+      const item = playlist.items[idx % playlist.items.length];
+      const asset = item.mediaAsset;
+      const src = resolveAssetUrl(asset);
+      const fit = asset.fitMode === 'CONTAIN' ? 'contain' : 'cover';
+
+      container.innerHTML = '';
+      if (asset.type === 'IMAGE') {
+        const img = document.createElement('img');
+        img.src = src;
+        img.style.objectFit = fit;
+        img.onerror = () => {
+          window.kioskApi.reportPlaybackError(`Gagal memuat gambar: ${asset.fileName}`);
+          zoneTimers[zoneKey] = setTimeout(() => playZoneLoop(container, playlist, idx + 1, zoneKey), 4000);
+        };
+        container.appendChild(img);
+        zoneTimers[zoneKey] = setTimeout(() => playZoneLoop(container, playlist, idx + 1, zoneKey), item.durationSeconds * 1000);
+      } else {
+        const video = document.createElement('video');
+        video.src = src;
+        video.autoplay = true;
+        video.muted = true;
+        video.playsInline = true;
+        video.loop = playlist.items.length === 1;
+        video.style.objectFit = fit;
+        video.onended = () => {
+          if (playlist.items.length > 1) {
+            playZoneLoop(container, playlist, idx + 1, zoneKey);
+          }
+        };
+        video.onerror = () => {
+          window.kioskApi.reportPlaybackError(`Gagal memutar video: ${asset.fileName}`);
+          zoneTimers[zoneKey] = setTimeout(() => playZoneLoop(container, playlist, idx + 1, zoneKey), 4000);
+        };
+        container.appendChild(video);
+      }
+    }
+
+    // Differential render: hanya rebuild zona yang playlist-nya benar-benar berubah (video panjang TIDAK restart!)
+    function syncStageWithManifest(manifest) {
+      const layout = manifest.layout || {
+        id: 'default',
+        canvasWidth: 1080,
+        canvasHeight: 1920,
+        zones: [{ id: 'full', code: 'FULL', x: 0, y: 0, width: 1080, height: 1920 }],
+      };
+      const cw = layout.canvasWidth || 1080;
+      const ch = layout.canvasHeight || 1920;
+      const layoutSignature = JSON.stringify({
+        cw,
+        ch,
+        zones: layout.zones.map((z) => [z.id, z.x, z.y, z.width, z.height]),
+      });
+
+      const stage = document.getElementById('stage');
+      if (builtLayoutKey !== layoutSignature) {
+        builtLayoutKey = layoutSignature;
+        clearAllZoneTimers();
+        Object.keys(zoneElements).forEach((k) => delete zoneElements[k]);
+        Object.keys(zoneActiveSig).forEach((k) => delete zoneActiveSig[k]);
+        stage.innerHTML = '';
+
+        for (const slot of layout.zones) {
+          const key = slot.id || slot.code;
+          const div = document.createElement('div');
+          div.className = 'zone-box';
+          div.style.left = ((slot.x / cw) * 100) + '%';
+          div.style.top = ((slot.y / ch) * 100) + '%';
+          div.style.width = ((slot.width / cw) * 100) + '%';
+          div.style.height = ((slot.height / ch) * 100) + '%';
+          stage.appendChild(div);
+          zoneElements[key] = div;
+        }
+      }
+
+      applyStageGeometry(cw, ch);
+
+      for (const slot of layout.zones) {
+        const key = slot.id || slot.code;
+        const match = (manifest.schedules || [])
+          .filter((s) => (s.zoneId === slot.id || s.zone === slot.code) && isActiveNow(s))
+          .sort((a, b) => b.priority - a.priority)[0];
+        const playlist =
+          match?.playlist ||
+          (layout.zones.length === 1 || slot.code === 'FULL' ? manifest.fallbackPlaylist : null);
+
+        // Sertakan status lokal file agar ketika download selesai, langsung beralih ke file:// lokal
+        const assetSig = (playlist?.items || [])
+          .map((it) => `${it.mediaAsset.id}:${currentState?.localUrls?.[it.mediaAsset.id] ? 'L' : 'R'}`)
+          .join(',');
+        const nextSig = playlist ? `${playlist.id}:v${playlist.version}:${assetSig}` : 'EMPTY';
+
+        if (zoneActiveSig[key] !== nextSig) {
+          zoneActiveSig[key] = nextSig;
+          playZoneLoop(zoneElements[key], playlist, 0, key);
+        }
+      }
+
+      const gsBar = document.getElementById('gs-bar');
+      const activeGs = (manifest.greenSpeeds || [])
+        .filter(isActiveNow)
+        .sort((a, b) => b.priority - a.priority)[0];
+      if (!activeGs) {
+        gsBar.classList.add('hidden');
+      } else {
+        document.getElementById('gs-title').textContent = activeGs.title;
+        document.getElementById('gs-notes').textContent = activeGs.notes || '';
+        document.getElementById('gs-speed').textContent = activeGs.speedText;
+        document.getElementById('gs-time').textContent =
+          'Diukur ' + new Date(activeGs.measuredAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+        gsBar.classList.remove('hidden');
+      }
+    }
+
+    function applyState(st) {
+      currentState = st;
+
+      const pill = document.getElementById('status-pill');
+      pill.textContent = `${st.online ? 'Online' : 'Offline'} • ${st.cachedFileCount}/${st.totalAssetCount} file lokal (Ctrl+Shift+S)`;
+      pill.classList.toggle('offline', !st.online);
+
+      document.getElementById('set-status').textContent = st.syncStatus || '-';
+      document.getElementById('set-cache').textContent = `${st.cachedFileCount} / ${st.totalAssetCount} file (${st.syncProgress}%)`;
+      document.getElementById('set-device-key').textContent = st.deviceKey || '-';
+      document.getElementById('set-media-dir').textContent = st.mediaDir || '-';
+
+      const modalHidden = document.getElementById('settings-modal').classList.contains('hidden');
+      if (modalHidden) {
+        document.getElementById('inp-server-url').value = st.serverUrl || 'https://localhost';
+        document.getElementById('inp-autostart').checked = Boolean(st.autoStart);
+        document.getElementById('inp-preserve-aspect').checked = st.preserveAspect !== false;
+        document.getElementById('inp-rotation').value = String(st.rotationDeg || 0);
+      }
+
+      if (st.deviceToken && st.manifest) {
+        document.getElementById('pairing-screen').classList.add('hidden');
+        document.getElementById('stage-wrap').classList.remove('hidden');
+        syncStageWithManifest(st.manifest);
+      } else {
+        clearAllZoneTimers();
+        builtLayoutKey = null;
+        document.body.classList.remove('idle-cursor');
+        document.getElementById('stage-wrap').classList.add('hidden');
+        document.getElementById('gs-bar').classList.add('hidden');
+        document.getElementById('pairing-screen').classList.remove('hidden');
+        document.getElementById('pairing-code').textContent = st.pairingCode || '------';
+        document.getElementById('pairing-status').textContent = `${st.syncStatus || ''} (${st.serverUrl})`;
+        const errEl = document.getElementById('pairing-error');
+        if (st.lastError) {
+          errEl.textContent = st.lastError;
+          errEl.classList.remove('hidden');
+        } else {
+          errEl.classList.add('hidden');
+        }
+      }
+    }
+
+    function openSettings() {
+      document.body.classList.remove('idle-cursor');
+      document.getElementById('settings-modal').classList.remove('hidden');
+    }
+    function closeSettings() {
+      document.getElementById('settings-modal').classList.add('hidden');
+      resetIdleCursor();
+    }
+
+    async function saveSettings() {
+      try {
+        await window.kioskApi.saveSettings({
+          serverUrl: document.getElementById('inp-server-url').value,
+          autoStart: document.getElementById('inp-autostart').checked,
+          preserveAspect: document.getElementById('inp-preserve-aspect').checked,
+          rotationDeg: Number(document.getElementById('inp-rotation').value),
+        });
+        closeSettings();
+      } catch (err) {
+        alert(err.message);
+      }
+    }
+
+    async function resetPairing() {
+      if (!confirm('Reset pairing TV ini dan minta kode 6 digit baru?')) return;
+      await window.kioskApi.resetPairing();
+      closeSettings();
+    }
+
+    window.addEventListener('resize', () => {
+      if (currentState?.manifest?.layout) {
+        applyStageGeometry(
+          currentState.manifest.layout.canvasWidth || 1080,
+          currentState.manifest.layout.canvasHeight || 1920,
+        );
+      }
+    });
+
+    window.addEventListener('keydown', (e) => {
+      if (e.ctrlKey && e.shiftKey && e.key.toLowerCase() === 's') {
+        e.preventDefault();
+        const modal = document.getElementById('settings-modal');
+        if (modal.classList.contains('hidden')) openSettings();
+        else closeSettings();
+      } else if (e.key === 'F11') {
+        e.preventDefault();
+        window.kioskApi.toggleFullscreen();
+      }
+    });
+
+    window.kioskApi.onStateUpdate(applyState);
+    window.kioskApi.getState().then(applyState);
+
+    // Evaluasi jadwal tiap 15 detik secara diferensial (aman, tidak memotong video yang sedang diputar!)
+    setInterval(() => {
+      if (currentState?.deviceToken && currentState?.manifest) {
+        syncStageWithManifest(currentState.manifest);
+      }
+    }, 15000);
+  </script>
+</body>
+</html>

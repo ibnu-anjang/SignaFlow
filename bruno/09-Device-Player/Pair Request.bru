@@ -1,0 +1,24 @@
+meta {
+  name: Pair Request
+  type: http
+  seq: 1
+}
+
+post {
+  url: {{baseUrl}}/api/v1/device/pair/request
+  body: json
+  auth: none
+}
+
+body:json {
+  {
+    "deviceKey": "{{deviceKey}}"
+  }
+}
+
+script:post-response {
+  const code = res.getBody()?.data?.pairingCode;
+  if (code) {
+    bru.setEnvVar("pairingCode", code);
+  }
+}

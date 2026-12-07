@@ -14,3 +14,5 @@ caddy_config
 *.log
 README.md
 CONTRIBUTING.md
+desktop-kiosk
+PRIVATE-HANDOVER-*.md

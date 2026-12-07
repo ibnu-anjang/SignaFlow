@@ -81,6 +81,16 @@ export async function POST(request: Request) {
     }
   }
 
+  if (data.replaceActive) {
+    await prisma.greenSpeedNotice.updateMany({
+      where: {
+        isActive: true,
+        ...(data.deviceId ? { OR: [{ deviceId: data.deviceId }, { deviceId: null }] } : {}),
+      },
+      data: { isActive: false },
+    });
+  }
+
   const created = await prisma.greenSpeedNotice.create({
     data: {
       title: data.title,
@@ -100,7 +110,7 @@ export async function POST(request: Request) {
     include: greenSpeedInclude,
   });
 
-  await notifyManifestUpdated(created.deviceId);
+  await notifyManifestUpdated(data.replaceActive ? null : created.deviceId);
 
   return apiOk({ greenSpeed: mapGreenSpeedNotice(created) }, 201);
 }

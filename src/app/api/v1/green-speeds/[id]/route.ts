@@ -62,11 +62,60 @@ export async function PUT(
     include: greenSpeedInclude,
   });
 
-  if (existing.deviceId && existing.deviceId !== updated.deviceId) {
-    await notifyManifestUpdated(existing.deviceId);
+  if (!existing.deviceId || !updated.deviceId) {
+    await notifyManifestUpdated(null);
+  } else if (existing.deviceId !== updated.deviceId) {
+    await Promise.all([
+      notifyManifestUpdated(existing.deviceId),
+      notifyManifestUpdated(updated.deviceId),
+    ]);
+  } else {
+    await notifyManifestUpdated(updated.deviceId);
   }
-  await notifyManifestUpdated(updated.deviceId);
 
+  return apiOk({ greenSpeed: mapGreenSpeedNotice(updated) });
+}
+
+export async function PATCH(
+  request: Request,
+  context: { params: Promise<{ id: string }> },
+) {
+  const auth = await requireAdminSession();
+  if (!auth.ok) return auth.response;
+
+  const { id } = await context.params;
+  if (!uuidSchema.safeParse(id).success) {
+    return apiError('INVALID_ID', 'Format ID green speed tidak valid.', 400);
+  }
+
+  const parsed = await parseJsonBody(
+    request,
+    z.object({
+      isActive: z.boolean(),
+      exclusive: z.boolean().optional(),
+    }),
+  );
+  if (!parsed.ok) return parsed.response;
+
+  const existing = await prisma.greenSpeedNotice.findUnique({ where: { id } });
+  if (!existing) {
+    return apiError('GREEN_SPEED_NOT_FOUND', 'Data green speed tidak ditemukan.', 404);
+  }
+
+  if (parsed.data.isActive && parsed.data.exclusive) {
+    await prisma.greenSpeedNotice.updateMany({
+      where: { isActive: true, id: { not: id } },
+      data: { isActive: false },
+    });
+  }
+
+  const updated = await prisma.greenSpeedNotice.update({
+    where: { id },
+    data: { isActive: parsed.data.isActive },
+    include: greenSpeedInclude,
+  });
+
+  await notifyManifestUpdated(parsed.data.exclusive ? null : updated.deviceId);
   return apiOk({ greenSpeed: mapGreenSpeedNotice(updated) });
 }
 

@@ -24,13 +24,32 @@ export async function requireAdminSession(allowedRoles?: UserRole[]): Promise<
     };
   }
 
-  const user = await verifyAdminSession(token);
-  if (!user) {
+  const tokenUser = await verifyAdminSession(token);
+  if (!tokenUser) {
     return {
       ok: false,
       response: apiError('UNAUTHORIZED', 'Token sesi tidak valid.', 401),
     };
   }
+
+  const dbUser = await prisma.user.findUnique({
+    where: { id: tokenUser.id },
+    select: { id: true, email: true, fullName: true, role: true, isActive: true },
+  });
+
+  if (!dbUser || !dbUser.isActive) {
+    return {
+      ok: false,
+      response: apiError('ACCOUNT_DISABLED', 'Akun tidak aktif atau sudah dihapus. Silakan login ulang.', 401),
+    };
+  }
+
+  const user: AuthUserDTO = {
+    id: dbUser.id,
+    email: dbUser.email,
+    fullName: dbUser.fullName,
+    role: dbUser.role,
+  };
 
   if (allowedRoles && !allowedRoles.includes(user.role)) {
     return {

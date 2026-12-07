@@ -16,7 +16,7 @@ export async function POST(
   request: Request,
   context: { params: Promise<{ id: string }> },
 ) {
-  const auth = await requireAdminSession();
+  const auth = await requireAdminSession(['ADMIN']);
   if (!auth.ok) return auth.response;
 
   const { id } = await context.params;

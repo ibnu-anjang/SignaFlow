@@ -11,7 +11,7 @@ export type TransitionType = 'CUT' | 'CROSSFADE';
 export type LogLevel = 'INFO' | 'WARN' | 'ERROR';
 export type ScreenLayoutMode = string;
 export type ScreenZone = string;
-export type MediaFitMode = 'COVER' | 'CONTAIN';
+export type MediaFitMode = 'COVER' | 'CONTAIN' | 'FILL';
 export type RemoteCommandType =
   | 'SYNC_MANIFEST'
   | 'RELOAD_PLAYER'
@@ -207,6 +207,25 @@ export interface PlaylistDTO {
   updatedAt: string;
 }
 
+export interface UpdateMediaRequest {
+  title?: string;
+  fitMode?: MediaFitMode;
+  targetZoneId?: string | null;
+  durationSeconds?: number | null;
+}
+
+export interface PlaylistPublishInput {
+  scheduleName?: string;
+  deviceId: string | null;
+  zoneId: string;
+  startDate?: string;
+  endDate?: string | null;
+  daysOfWeek?: number[];
+  startTime?: string;
+  endTime?: string;
+  queueOrder?: number;
+}
+
 export interface UpsertPlaylistRequest {
   name: string;
   description?: string | null;
@@ -217,6 +236,7 @@ export interface UpsertPlaylistRequest {
     durationSeconds: number;
     transition: TransitionType;
   }>;
+  publish?: PlaylistPublishInput;
 }
 
 // ----------------------------------------------------------------------------
@@ -239,7 +259,8 @@ export interface ScheduleDTO {
   daysOfWeek: number[]; // [0..6], 0 = Minggu .. 6 = Sabtu
   startTime: string; // "HH:mm" (00:00 - 23:59)
   endTime: string; // "HH:mm" (00:01 - 24:00)
-  priority: number; // 1..100
+  queueOrder: number; // Urutan antri 1, 2, 3... (terkecil tayang lebih dulu)
+  priority: number; // 1..100 (legacy / tie-breaker)
   isActive: boolean;
   updatedAt: string;
 }
@@ -255,7 +276,8 @@ export interface UpsertScheduleRequest {
   daysOfWeek: number[];
   startTime: string;
   endTime: string;
-  priority: number;
+  queueOrder?: number;
+  priority?: number;
   isActive: boolean;
 }
 
@@ -272,6 +294,7 @@ export interface GreenSpeedNoticeDTO {
   daysOfWeek: number[];
   startTime: string;
   endTime: string;
+  queueOrder: number;
   priority: number;
   isActive: boolean;
   updatedAt: string;
@@ -288,7 +311,8 @@ export interface UpsertGreenSpeedRequest {
   daysOfWeek: number[];
   startTime: string;
   endTime: string;
-  priority: number;
+  queueOrder?: number;
+  priority?: number;
   isActive: boolean;
 }
 
@@ -315,6 +339,9 @@ export interface DeviceSummaryDTO {
   currentMediaTitle: string | null;
   syncProgress: number;
   freeStorageMb: number | null;
+  tickerText?: string | null;
+  tickerEnabled?: boolean;
+  showClock?: boolean;
   lastHeartbeatAt: string | null;
   pairedAt: string | null;
 }
@@ -356,6 +383,9 @@ export interface UpdateDeviceRequest {
   layoutId?: string;
   layoutMode?: ScreenLayoutMode;
   fallbackPlaylistId?: string | null;
+  tickerText?: string | null;
+  tickerEnabled?: boolean;
+  showClock?: boolean;
 }
 
 export interface DispatchDeviceCommandRequest {
@@ -385,6 +415,7 @@ export interface DeviceManifestDTO {
     daysOfWeek: number[];
     startTime: string;
     endTime: string;
+    queueOrder: number;
     priority: number;
     playlist: PlaylistDTO;
   }>;
@@ -399,8 +430,14 @@ export interface DeviceManifestDTO {
     daysOfWeek: number[];
     startTime: string;
     endTime: string;
+    queueOrder: number;
     priority: number;
   }>;
+  ticker: {
+    enabled: boolean;
+    text: string | null;
+    showClock: boolean;
+  };
   requiredAssets: MediaAssetDTO[];
 }
 
@@ -429,7 +466,9 @@ export interface DeviceLogCreateItem {
 
 export interface DeviceLogDTO {
   id: string;
-  deviceId: string;
+  deviceId: string | null;
+  source?: string;
+  actorEmail?: string | null;
   level: LogLevel;
   eventType: string;
   message: string;

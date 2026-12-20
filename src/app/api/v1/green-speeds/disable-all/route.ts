@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { recordActivityLog } from '@/server/activity-log';
 import { requireAdminSession } from '@/server/auth-guard';
 import { apiOk } from '@/server/http';
 import { notifyManifestUpdated } from '@/server/manifest';
@@ -34,6 +35,14 @@ export async function POST(request: Request) {
   });
 
   await notifyManifestUpdated(deviceId);
+  await recordActivityLog({
+    deviceId,
+    source: 'CMS',
+    actorEmail: auth.user.email,
+    level: 'WARN',
+    eventType: 'GREEN_SPEED_DISABLE_ALL',
+    message: `${auth.user.role} (${auth.user.email}) menonaktifkan ${result.count} banner Green Speed di layar TV.`,
+  });
 
   return apiOk({
     disabledCount: result.count,

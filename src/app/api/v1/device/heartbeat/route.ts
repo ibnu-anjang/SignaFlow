@@ -1,4 +1,5 @@
 import type { RemoteCommandType } from '@/types/contracts';
+import { recordActivityLog } from '@/server/activity-log';
 import { requireDeviceAuth } from '@/server/auth-guard';
 import { apiError, apiOk } from '@/server/http';
 import { buildDeviceManifest } from '@/server/manifest';
@@ -39,6 +40,26 @@ export async function POST(request: Request) {
       ...(pendingCommand ? { pendingCommand: null } : {}),
     },
   });
+
+  if (device.status !== 'ONLINE') {
+    await recordActivityLog({
+      deviceId: device.id,
+      source: 'TV',
+      level: 'INFO',
+      eventType: 'TV_ONLINE',
+      message: `TV "${device.name}" kembali ONLINE dan aktif melapor ke server (status sebelumnya: ${device.status}).`,
+    });
+  }
+
+  if (pendingCommand) {
+    await recordActivityLog({
+      deviceId: device.id,
+      source: 'TV',
+      level: 'INFO',
+      eventType: 'TV_COMMAND_EXECUTED',
+      message: `TV "${device.name}" mengambil dan menjalankan perintah tertunda "${pendingCommand}" dari server.`,
+    });
+  }
 
   const manifest = await buildDeviceManifest(device.id);
   if (!manifest) {

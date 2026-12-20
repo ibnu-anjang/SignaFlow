@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { recordActivityLog } from '@/server/activity-log';
 import { requireAdminSession } from '@/server/auth-guard';
 import { apiError, apiOk } from '@/server/http';
 import { notifyManifestUpdated } from '@/server/manifest';
@@ -129,6 +130,13 @@ export async function PUT(
   });
 
   await notifyManifestUpdated();
+  await recordActivityLog({
+    source: 'CMS',
+    actorEmail: auth.user.email,
+    level: 'INFO',
+    eventType: 'PLAYLIST_UPDATE',
+    message: `${auth.user.role} (${auth.user.email}) memperbarui playlist "${updated.name}" (${updated.items.length} media).`,
+  });
 
   return apiOk({ playlist: mapPlaylist(updated) });
 }
@@ -152,6 +160,13 @@ export async function DELETE(
 
   await prisma.playlist.delete({ where: { id } });
   await notifyManifestUpdated();
+  await recordActivityLog({
+    source: 'CMS',
+    actorEmail: auth.user.email,
+    level: 'INFO',
+    eventType: 'PLAYLIST_DELETE',
+    message: `${auth.user.role} (${auth.user.email}) menghapus playlist "${existing.name}".`,
+  });
 
   return apiOk({ deletedId: id });
 }

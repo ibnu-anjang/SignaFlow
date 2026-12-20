@@ -46,7 +46,7 @@ const ROUTE_TITLES: Record<string, string> = {
   '/media': 'Media & Upload',
   '/playlists': 'Playlists',
   '/schedules': 'Jadwal Tayang',
-  '/green-speed': 'Green Speed Golf',
+  '/green-speed': 'Info Bar & Green Speed',
   '/devices': 'Perangkat TV',
   '/layouts': 'Layout Studio',
   '/logs': 'Log & Diagnostik',
@@ -57,7 +57,7 @@ const MOBILE_BOTTOM_NAV = [
   { href: '/dashboard', label: 'Home', icon: LayoutDashboard },
   { href: '/media', label: 'Media', icon: ImageIcon },
   { href: '/schedules', label: 'Jadwal', icon: CalendarClock },
-  { href: '/green-speed', label: 'Green', icon: Flag },
+  { href: '/green-speed', label: 'Info Bar', icon: Flag },
   { href: '/devices', label: 'TV', icon: Monitor },
 ];
 
@@ -116,7 +116,7 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
         { href: '/media', label: 'Media & Upload', icon: ImageIcon, adminOnly: false },
         { href: '/playlists', label: 'Playlists', icon: ListVideo, adminOnly: false },
         { href: '/schedules', label: 'Jadwal Tayang', icon: CalendarClock, adminOnly: false },
-        { href: '/green-speed', label: 'Green Speed Golf', icon: Flag, adminOnly: false },
+        { href: '/green-speed', label: 'Info Bar & Green Speed', icon: Flag, adminOnly: false },
         { href: '/devices', label: 'Perangkat TV', icon: Monitor, adminOnly: false },
       ],
     },

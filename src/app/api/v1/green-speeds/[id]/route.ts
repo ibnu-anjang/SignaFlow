@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { recordActivityLog } from '@/server/activity-log';
 import { requireAdminSession } from '@/server/auth-guard';
 import { apiError, apiOk } from '@/server/http';
 import { notifyManifestUpdated } from '@/server/manifest';
@@ -56,6 +57,7 @@ export async function PUT(
       daysOfWeek: Array.from(new Set(data.daysOfWeek)).sort((a, b) => a - b),
       startTime: data.startTime,
       endTime: data.endTime,
+      ...(data.queueOrder !== undefined ? { queueOrder: data.queueOrder } : {}),
       priority: data.priority,
       isActive: data.isActive,
     },
@@ -72,6 +74,15 @@ export async function PUT(
   } else {
     await notifyManifestUpdated(updated.deviceId);
   }
+
+  await recordActivityLog({
+    deviceId: updated.deviceId,
+    source: 'CMS',
+    actorEmail: auth.user.email,
+    level: 'INFO',
+    eventType: 'GREEN_SPEED_UPDATE',
+    message: `${auth.user.role} (${auth.user.email}) memperbarui Green Speed "${updated.speedText}" (${updated.title}).`,
+  });
 
   return apiOk({ greenSpeed: mapGreenSpeedNotice(updated) });
 }
@@ -116,6 +127,14 @@ export async function PATCH(
   });
 
   await notifyManifestUpdated(parsed.data.exclusive ? null : updated.deviceId);
+  await recordActivityLog({
+    deviceId: updated.deviceId,
+    source: 'CMS',
+    actorEmail: auth.user.email,
+    level: 'INFO',
+    eventType: 'GREEN_SPEED_TOGGLE',
+    message: `${auth.user.role} (${auth.user.email}) ${updated.isActive ? 'menampilkan' : 'menyembunyikan'} Green Speed "${updated.speedText}" di layar TV.`,
+  });
   return apiOk({ greenSpeed: mapGreenSpeedNotice(updated) });
 }
 
@@ -138,6 +157,14 @@ export async function DELETE(
 
   await prisma.greenSpeedNotice.delete({ where: { id } });
   await notifyManifestUpdated(existing.deviceId);
+  await recordActivityLog({
+    deviceId: existing.deviceId,
+    source: 'CMS',
+    actorEmail: auth.user.email,
+    level: 'INFO',
+    eventType: 'GREEN_SPEED_DELETE',
+    message: `${auth.user.role} (${auth.user.email}) menghapus Green Speed "${existing.speedText}".`,
+  });
 
   return apiOk({ deletedId: id });
 }

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { recordActivityLog } from '@/server/activity-log';
 import { requireAdminSession } from '@/server/auth-guard';
 import { apiError, apiOk } from '@/server/http';
 import { resolveZoneByIdOrCode } from '@/server/layout-presets';
@@ -95,6 +96,7 @@ export async function PUT(
       daysOfWeek: Array.from(new Set(data.daysOfWeek)).sort((a, b) => a - b),
       startTime: data.startTime,
       endTime: data.endTime,
+      ...(data.queueOrder !== undefined ? { queueOrder: data.queueOrder } : {}),
       priority: data.priority,
       isActive: data.isActive,
     },
@@ -111,6 +113,15 @@ export async function PUT(
   } else {
     await notifyManifestUpdated(updated.deviceId);
   }
+
+  await recordActivityLog({
+    deviceId: updated.deviceId,
+    source: 'CMS',
+    actorEmail: auth.user.email,
+    level: 'INFO',
+    eventType: 'SCHEDULE_UPDATE',
+    message: `${auth.user.role} (${auth.user.email}) mengubah jadwal "${updated.name}" (zona: ${updated.zone.label}, ${updated.startTime}–${updated.endTime}).`,
+  });
 
   return apiOk({ schedule: mapSchedule(updated) });
 }
@@ -142,6 +153,14 @@ export async function PATCH(
   });
 
   await notifyManifestUpdated(updated.deviceId);
+  await recordActivityLog({
+    deviceId: updated.deviceId,
+    source: 'CMS',
+    actorEmail: auth.user.email,
+    level: 'INFO',
+    eventType: 'SCHEDULE_TOGGLE',
+    message: `${auth.user.role} (${auth.user.email}) ${updated.isActive ? 'mengaktifkan' : 'menonaktifkan'} jadwal "${updated.name}" di TV.`,
+  });
   return apiOk({ schedule: mapSchedule(updated) });
 }
 
@@ -164,6 +183,14 @@ export async function DELETE(
 
   await prisma.schedule.delete({ where: { id } });
   await notifyManifestUpdated(existing.deviceId);
+  await recordActivityLog({
+    deviceId: existing.deviceId,
+    source: 'CMS',
+    actorEmail: auth.user.email,
+    level: 'INFO',
+    eventType: 'SCHEDULE_DELETE',
+    message: `${auth.user.role} (${auth.user.email}) menghapus jadwal "${existing.name}".`,
+  });
 
   return apiOk({ deletedId: id });
 }

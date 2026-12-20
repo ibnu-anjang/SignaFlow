@@ -1,6 +1,7 @@
 import type { Prisma } from '@prisma/client';
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
+import { recordActivityLog } from '@/server/activity-log';
 import { requireAdminSession } from '@/server/auth-guard';
 import { apiError, apiOk } from '@/server/http';
 import { ensureSystemLayouts, resolveZoneByIdOrCode } from '@/server/layout-presets';
@@ -31,7 +32,9 @@ export async function GET(request: NextRequest) {
   if (!auth.ok) return auth.response;
 
   const sp = request.nextUrl.searchParams;
-  const tq = parseTableQuery(sp, 'priority', [
+  const hasCustomSort = sp.has('sortBy');
+  const tq = parseTableQuery(sp, 'queueOrder', [
+    'queueOrder',
     'priority',
     'updatedAt',
     'startDate',
@@ -71,7 +74,9 @@ export async function GET(request: NextRequest) {
     prisma.schedule.count({ where }),
     prisma.schedule.findMany({
       where,
-      orderBy: [{ [tq.sortBy]: tq.sortDir }, { updatedAt: 'desc' }],
+      orderBy: hasCustomSort
+        ? [{ [tq.sortBy]: tq.sortDir }, { updatedAt: 'desc' }]
+        : [{ queueOrder: 'asc' }, { priority: 'desc' }, { updatedAt: 'desc' }],
       include: scheduleInclude,
       ...(tq.isPaginated ? { skip: tq.skip, take: tq.limit } : {}),
     }),
@@ -128,11 +133,28 @@ export async function POST(request: Request) {
       where: { id: targetDevice.layoutId },
       select: { name: true, code: true },
     });
+    await recordActivityLog({
+      deviceId: targetDevice.id,
+      source: 'CMS',
+      actorEmail: auth.user.email,
+      level: 'WARN',
+      eventType: 'SCHEDULE_MISMATCH',
+      message: `${auth.user.role} (${auth.user.email}) gagal membuat jadwal "${data.name}": zona ${resolvedZone.label} bukan milik layout TV "${targetDevice.name}" (${devLayout?.name ?? devLayout?.code ?? '-'}).`,
+    });
     return apiError(
       'ZONE_LAYOUT_MISMATCH',
       `Zona ${resolvedZone.code} tidak ada di layout TV "${targetDevice.name}" (${devLayout?.name ?? devLayout?.code ?? '-'}). Pilih zona yang sesuai layout TV tersebut.`,
       400,
     );
+  }
+
+  let nextQueueOrder = data.queueOrder;
+  if (nextQueueOrder === undefined) {
+    const maxOrder = await prisma.schedule.aggregate({
+      where: { zoneId: resolvedZone.id },
+      _max: { queueOrder: true },
+    });
+    nextQueueOrder = (maxOrder._max.queueOrder ?? 0) + 1;
   }
 
   const created = await prisma.schedule.create({
@@ -146,6 +168,7 @@ export async function POST(request: Request) {
       daysOfWeek: Array.from(new Set(data.daysOfWeek)).sort((a, b) => a - b),
       startTime: data.startTime,
       endTime: data.endTime,
+      queueOrder: nextQueueOrder,
       priority: data.priority,
       isActive: data.isActive,
       createdById: auth.user.id,
@@ -154,6 +177,14 @@ export async function POST(request: Request) {
   });
 
   await notifyManifestUpdated(created.deviceId);
+  await recordActivityLog({
+    deviceId: created.deviceId,
+    source: 'CMS',
+    actorEmail: auth.user.email,
+    level: 'INFO',
+    eventType: 'SCHEDULE_CREATE',
+    message: `${auth.user.role} (${auth.user.email}) membuat jadwal "${created.name}" (Antri #${created.queueOrder}) di zona "${created.zone.label}" untuk ${created.device?.name ?? 'Semua TV'}.`,
+  });
 
   return apiOk({ schedule: mapSchedule(created) }, 201);
 }

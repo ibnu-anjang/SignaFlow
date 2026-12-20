@@ -2,6 +2,7 @@ import path from 'node:path';
 import type { Prisma } from '@prisma/client';
 import { NextRequest } from 'next/server';
 import { z } from 'zod';
+import { recordActivityLog } from '@/server/activity-log';
 import { requireAdminSession } from '@/server/auth-guard';
 import { getMediaUploadDir } from '@/server/env';
 import { apiError, apiOk } from '@/server/http';
@@ -130,10 +131,13 @@ export async function POST(request: Request) {
     zoneId = rawZoneId.trim();
   }
 
-  const resolvedZone = await resolveZoneByIdOrCode({
-    zoneId,
-    zoneCode: typeof rawZoneCode === 'string' && rawZoneCode.trim() ? rawZoneCode.trim() : 'FULL',
-  });
+  const hasZoneInput = Boolean(zoneId || (typeof rawZoneCode === 'string' && rawZoneCode.trim()));
+  const resolvedZone = hasZoneInput
+    ? await resolveZoneByIdOrCode({
+        zoneId,
+        zoneCode: typeof rawZoneCode === 'string' && rawZoneCode.trim() ? rawZoneCode.trim() : undefined,
+      })
+    : null;
 
   if (zoneId && !resolvedZone) {
     return apiError('ZONE_NOT_FOUND', 'Zona target tidak ditemukan.', 404);
@@ -144,7 +148,7 @@ export async function POST(request: Request) {
     typeof rawFitMode === 'string' && rawFitMode ? rawFitMode : 'COVER',
   );
   if (!parsedFitMode.success) {
-    return apiError('VALIDATION_ERROR', 'fitMode harus COVER atau CONTAIN.', 400);
+    return apiError('VALIDATION_ERROR', 'fitMode harus COVER, CONTAIN, atau FILL.', 400);
   }
 
   let cropRect: z.infer<typeof imageCropSchema> | null = null;
@@ -191,14 +195,30 @@ export async function POST(request: Request) {
       fitMode: parsedFitMode.data,
       crop: cropRect,
       resizeToTarget,
+      resizeWidth: parseOptionalInt(formData.get('resizeWidth')),
+      resizeHeight: parseOptionalInt(formData.get('resizeHeight')),
       reportedWidth: parseOptionalInt(formData.get('reportedWidth')),
       reportedHeight: parseOptionalInt(formData.get('reportedHeight')),
     });
   } catch (err) {
     if (err instanceof MediaValidationError) {
+      await recordActivityLog({
+        source: 'CMS',
+        actorEmail: auth.user.email,
+        level: 'WARN',
+        eventType: 'MEDIA_UPLOAD_REJECTED',
+        message: `${auth.user.role} (${auth.user.email}) gagal upload media "${title}": ${err.message}`,
+      });
       return apiError(err.code, err.message, err.status);
     }
     console.error('Upload storage error:', err);
+    await recordActivityLog({
+      source: 'SERVER',
+      actorEmail: auth.user.email,
+      level: 'ERROR',
+      eventType: 'MEDIA_UPLOAD_REJECTED',
+      message: `Server gagal memproses file media "${title}" saat upload oleh ${auth.user.email}.`,
+    });
     return apiError('UPLOAD_FAILED', 'Gagal memproses atau menyimpan file media.', 500);
   }
 
@@ -221,6 +241,15 @@ export async function POST(request: Request) {
         uploadedById: auth.user.id,
       },
       include: mediaInclude,
+    });
+
+    const hasWarnings = stored.warnings.length > 0;
+    await recordActivityLog({
+      source: 'CMS',
+      actorEmail: auth.user.email,
+      level: hasWarnings ? 'WARN' : 'INFO',
+      eventType: hasWarnings ? 'MEDIA_UPLOAD_WARNING' : 'MEDIA_UPLOAD',
+      message: `${auth.user.role} (${auth.user.email}) mengunggah ${stored.type === 'IMAGE' ? 'gambar' : 'video'} "${title}" (${stored.width}×${stored.height}, mode ${stored.fitMode})${hasWarnings ? `. Catatan: ${stored.warnings[0]}` : '.'}`,
     });
 
     return apiOk(

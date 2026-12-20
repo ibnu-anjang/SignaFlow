@@ -34,10 +34,11 @@ export default function DashboardPage() {
   const { toast } = useFeedback();
   const [devices, setDevices] = useState<DeviceSummaryDTO[]>([]);
   const [layouts, setLayouts] = useState<ScreenLayoutDTO[]>([]);
+  const [schedules, setSchedules] = useState<ScheduleDTO[]>([]);
   const [mediaCount, setMediaCount] = useState(0);
   const [playlistCount, setPlaylistCount] = useState(0);
-  const [scheduleCount, setScheduleCount] = useState(0);
   const [latestGs, setLatestGs] = useState<GreenSpeedNoticeDTO | null>(null);
+  const [activeGsCount, setActiveGsCount] = useState(0);
   const [loading, setLoading] = useState(true);
   const [seeding, setSeeding] = useState(false);
 
@@ -54,8 +55,10 @@ export default function DashboardPage() {
       ]);
       setMediaCount(m.items.length);
       setPlaylistCount(p.items.length);
-      setScheduleCount(s.items.length);
-      setLatestGs(g.items[0] || null);
+      setSchedules(s.items);
+      const activeGs = g.items.filter((x) => x.isActive);
+      setActiveGsCount(activeGs.length);
+      setLatestGs(activeGs[0] || g.items[0] || null);
       setDevices(d.items);
       setLayouts(l.items);
     } catch (err) {
@@ -100,25 +103,46 @@ export default function DashboardPage() {
   const offlineCount = devices.filter((d) => d.status === 'OFFLINE' || d.status === 'STALE').length;
   const onlinePct = devices.length > 0 ? Math.round((onlineCount / devices.length) * 100) : 0;
   const totalZones = layouts.reduce((acc, l) => acc + l.zones.length, 0);
+  const activeSchedules = schedules.filter((s) => s.isActive);
+  const mismatchSchedules = activeSchedules.filter((s) => {
+    if (!s.deviceId) return false;
+    const dev = devices.find((d) => d.id === s.deviceId);
+    return Boolean(dev?.layoutId && dev.layoutId !== s.layoutId);
+  });
 
-  const flatStats = [
-    { label: 'TV Terdaftar', value: devices.length, icon: Monitor, href: '/devices', accent: 'text-[#7267ef]' },
-    { label: 'Total Media', value: mediaCount, icon: ImageIcon, href: '/media', accent: 'text-[#3ec9d6]' },
-    { label: 'Playlists', value: playlistCount, icon: ListVideo, href: '/playlists', accent: 'text-[#17c666]' },
-    { label: 'Jadwal Aktif', value: scheduleCount, icon: CalendarClock, href: '/schedules', accent: 'text-[#ffa21d]' },
-    { label: 'Template Layout', value: layouts.length, icon: LayoutGrid, href: '/layouts', accent: 'text-[#7267ef]' },
-    { label: 'Total Zona TV', value: totalZones, icon: Layers, href: '/layouts', accent: 'text-[#3ec9d6]' },
-  ];
+  const flatStats = isAdmin
+    ? [
+        { label: 'TV Terdaftar', value: devices.length, icon: Monitor, href: '/devices', accent: 'text-[#7267ef]' },
+        { label: 'Total Media', value: mediaCount, icon: ImageIcon, href: '/media', accent: 'text-[#3ec9d6]' },
+        { label: 'Playlists', value: playlistCount, icon: ListVideo, href: '/playlists', accent: 'text-[#17c666]' },
+        { label: 'Jadwal Aktif', value: activeSchedules.length, icon: CalendarClock, href: '/schedules', accent: 'text-[#ffa21d]' },
+        { label: 'Template Layout', value: layouts.length, icon: LayoutGrid, href: '/layouts', accent: 'text-[#7267ef]' },
+        { label: 'Total Zona TV', value: totalZones, icon: Layers, href: '/layouts', accent: 'text-[#3ec9d6]' },
+      ]
+    : [
+        { label: 'TV Terdaftar', value: devices.length, icon: Monitor, href: '/devices', accent: 'text-[#7267ef]' },
+        { label: 'Total Media', value: mediaCount, icon: ImageIcon, href: '/media', accent: 'text-[#3ec9d6]' },
+        { label: 'Playlists', value: playlistCount, icon: ListVideo, href: '/playlists', accent: 'text-[#17c666]' },
+        { label: 'Jadwal Aktif', value: activeSchedules.length, icon: CalendarClock, href: '/schedules', accent: 'text-[#ffa21d]' },
+      ];
 
   return (
-    <div className="space-y-6">
+    <div className="space-y-5 sm:space-y-6">
       {/* Top Action Bar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-xl font-bold text-[#1c232f]">Ringkasan Operasional</h1>
-          <p className="text-sm text-[#6c757d]">Pantau status TV Kiosk, konten media, jadwal zona, dan Green Speed Golf.</p>
+          <p className="text-sm text-[#6c757d]">Pantau status TV Kiosk, jadwal aktif, dan Info Bar &amp; Green Speed secara langsung.</p>
         </div>
         <div className="flex flex-wrap gap-2">
+          <Link
+            href="/kiosk"
+            target="_blank"
+            className="inline-flex items-center gap-1.5 rounded-lg border border-[#dbe0e5] bg-white px-3 py-2 text-xs font-semibold text-[#1c232f] hover:bg-[#f8f9fa]"
+          >
+            <Tv className="h-4 w-4 text-[#7267ef]" />
+            Buka Preview TV
+          </Link>
           <Button onClick={loadDashboard} disabled={loading}>
             <RefreshCw className={`h-4 w-4 ${loading ? 'animate-spin' : ''}`} />
             Muat Ulang
@@ -132,9 +156,33 @@ export default function DashboardPage() {
         </div>
       </div>
 
+      {/* Proactive Operational Alerts */}
+      {!loading && (offlineCount > 0 || mismatchSchedules.length > 0 || activeGsCount === 0) && (
+        <div className="space-y-2">
+          {offlineCount > 0 && (
+            <Alert tone="danger">
+              <strong>{offlineCount} TV sedang Offline/Stale.</strong> Cek koneksi jaringan atau aplikasi Kiosk di menu{' '}
+              <Link href="/devices" className="underline font-semibold">Perangkat TV</Link>.
+            </Alert>
+          )}
+          {mismatchSchedules.length > 0 && (
+            <Alert tone="warning">
+              <strong>{mismatchSchedules.length} jadwal aktif tidak cocok dengan layout TV saat ini (Salah Layout).</strong> Periksa di{' '}
+              <Link href="/schedules" className="underline font-semibold">Jadwal Tayang</Link>.
+            </Alert>
+          )}
+          {activeGsCount === 0 && (
+            <Alert tone="info">
+              Belum ada <strong>Green Speed</strong> aktif hari ini. Isi di{' '}
+              <Link href="/green-speed" className="underline font-semibold">Info Bar &amp; Green Speed</Link> jika ingin ditampilkan di TV.
+            </Alert>
+          )}
+        </div>
+      )}
+
       {!isAdmin && (
         <Alert tone="warning">
-          <strong>Mode Operator Aktif:</strong> Kamu dapat mengunggah media, menyusun playlist, mengatur jadwal &amp; Green Speed Golf, serta memasang/mengganti layout TV. Aksi berisiko tinggi (hapus media/playlist permanen, unpair TV, dan edit struktur layout) dikunci khusus <strong>ADMIN</strong>.
+          <strong>Mode Operator Aktif:</strong> Kamu dapat mengunggah media, menyusun playlist, mengatur jadwal &amp; Info Bar/Green Speed, serta memasang layout TV. Aksi berisiko tinggi (hapus permanen, unpair TV, edit struktur layout) dikunci khusus <strong>ADMIN</strong>.
         </Alert>
       )}
 
@@ -142,9 +190,9 @@ export default function DashboardPage() {
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
         {/* LEFT COLUMN: Flat Metric Grid + 2 Support Highlight Cards */}
         <div className="xl:col-span-6 space-y-6">
-          {/* Iconic DashboardKit 2x3 Flat Stat Card */}
+          {/* Iconic DashboardKit Flat Stat Card */}
           <Card className="overflow-hidden">
-            <div className="grid grid-cols-2 sm:grid-cols-3 divide-x divide-y divide-[#edf0f5]">
+            <div className={`grid grid-cols-2 ${isAdmin ? 'sm:grid-cols-3' : 'sm:grid-cols-2'} divide-x divide-y divide-[#edf0f5]`}>
               {flatStats.map((st) => {
                 const Icon = st.icon;
                 return (
@@ -267,22 +315,26 @@ export default function DashboardPage() {
                   Belum ada TV terpasang. Buka menu <strong>Perangkat TV</strong> untuk Pairing 6 Digit.
                 </div>
               ) : (
-                devices.slice(0, 5).map((d) => (
+                devices.slice(0, 5).map((d) => {
+                  const devSchedules = activeSchedules.filter((s) => s.deviceId === d.id || s.deviceId === null).length;
+                  return (
                   <div key={d.id} className="p-4 flex items-center justify-between gap-3">
                     <div className="min-w-0">
                       <div className="font-semibold text-sm text-[#1c232f] truncate">{d.name}</div>
                       <div className="text-xs text-[#6c757d] truncate">
-                        {d.layoutName || d.layoutMode} ({d.canvasWidth}×{d.canvasHeight})
+                        {d.layoutName || d.layoutMode} • {devSchedules} jadwal aktif
                       </div>
-                      <div className="mt-1">
+                      <div className="mt-1 flex flex-wrap gap-1">
                         <Badge tone={d.status === 'ONLINE' ? 'success' : d.status === 'UNPAIRED' ? 'warning' : 'danger'}>
                           {d.status}
                         </Badge>
+                        {d.tickerEnabled && <Badge tone="info">Running Text ON</Badge>}
                       </div>
                     </div>
                     <Button size="sm" onClick={() => handleSyncDevice(d.id)}>Sync</Button>
                   </div>
-                ))
+                  );
+                })
               )}
             </div>
 
@@ -305,21 +357,26 @@ export default function DashboardPage() {
                       </td>
                     </tr>
                   ) : (
-                    devices.slice(0, 5).map((d) => (
+                    devices.slice(0, 5).map((d) => {
+                      const devSchedules = activeSchedules.filter((s) => s.deviceId === d.id || s.deviceId === null).length;
+                      return (
                       <tr key={d.id} className="hover:bg-[#f8f9fc]">
                         <td className="px-5 py-3.5">
                           <div className="font-semibold text-[#1c232f]">{d.name}</div>
                           <div className="text-xs text-[#8996a4]">{d.location || 'Tanpa lokasi'}</div>
                         </td>
                         <td className="px-4 py-3.5">
-                          <Badge tone={d.status === 'ONLINE' ? 'success' : d.status === 'UNPAIRED' ? 'warning' : 'danger'}>
-                            {d.status}
-                          </Badge>
+                          <div className="flex flex-wrap gap-1">
+                            <Badge tone={d.status === 'ONLINE' ? 'success' : d.status === 'UNPAIRED' ? 'warning' : 'danger'}>
+                              {d.status}
+                            </Badge>
+                            {d.tickerEnabled && <Badge tone="info">Ticker ON</Badge>}
+                          </div>
                         </td>
                         <td className="px-4 py-3.5 text-xs">
                           <div className="font-medium text-[#3e4853]">{d.layoutName || d.layoutMode}</div>
                           <div className="text-[#8996a4]">
-                            {d.canvasWidth}×{d.canvasHeight}
+                            {d.canvasWidth}×{d.canvasHeight} • {devSchedules} jadwal aktif
                           </div>
                         </td>
                         <td className="px-5 py-3.5 text-right">
@@ -328,57 +385,77 @@ export default function DashboardPage() {
                           </Button>
                         </td>
                       </tr>
-                    ))
+                      );
+                    })
                   )}
                 </tbody>
               </table>
             </div>
           </Card>
 
-          {/* Quick Actions Feed (DashboardKit FeedTable style) */}
+          {/* Quick Actions: 2x2 Touch Grid on mobile, list on desktop */}
           <Card>
-            <CardHeader title="Pintasan Cepat CMS" subtitle="Alur kerja paling sering digunakan staf" />
-            <div className="divide-y divide-[#edf0f5]">
+            <CardHeader title="Aksi Cepat Harian" subtitle="Alur kerja paling sering digunakan staf" />
+            <div className="grid grid-cols-2 sm:grid-cols-1 divide-x sm:divide-x-0 divide-y divide-[#edf0f5]">
               {[
                 {
                   href: '/media',
-                  title: 'Upload & Tayangkan Cepat (1-Klik)',
-                  desc: 'Unggah foto/video baru dan langsung kirim ke layar TV tanpa loncat banyak tab.',
+                  title: 'Upload & Tayangkan',
+                  desc: 'Unggah foto/video baru, crop/resize, lalu tayangkan 1-klik.',
                   icon: Upload,
                   iconBg: 'bg-[#f0effd] text-[#7267ef]',
                 },
                 {
-                  href: '/layouts',
-                  title: 'Buka Layout Studio Visual (Drag & Split)',
-                  desc: 'Atur ukuran TV dan bagi zona secara visual tanpa hitung piksel manual.',
-                  icon: LayoutGrid,
+                  href: '/green-speed',
+                  title: 'Info Bar & Green Speed',
+                  desc: 'Update Green Speed hari ini, Running Text promo, & Jam Live.',
+                  icon: Flag,
                   iconBg: 'bg-[#e7f9ef] text-[#17c666]',
                 },
                 {
-                  href: '/devices',
-                  title: 'Pasangkan TV Baru (Pairing 6 Digit)',
-                  desc: 'Hubungkan Web Kiosk atau aplikasi Windows SignaFlow Kiosk.exe.',
-                  icon: Monitor,
-                  iconBg: 'bg-[#e8f9fb] text-[#148794]',
+                  href: '/schedules',
+                  title: 'Antrian Jadwal Zona',
+                  desc: 'Atur urutan tayang #1 → #2 → #3 per zona layar TV.',
+                  icon: CalendarClock,
+                  iconBg: 'bg-[#fff4e5] text-[#d97706]',
                 },
+                ...(isAdmin
+                  ? [
+                      {
+                        href: '/layouts',
+                        title: 'Layout Studio Visual',
+                        desc: 'Atur ukuran TV dan bagi zona secara visual tanpa hitung piksel.',
+                        icon: LayoutGrid,
+                        iconBg: 'bg-[#e8f9fb] text-[#148794]',
+                      },
+                    ]
+                  : [
+                      {
+                        href: '/devices',
+                        title: 'Perangkat & Pairing TV',
+                        desc: 'Hubungkan TV baru atau ganti layout aktif perangkat.',
+                        icon: Monitor,
+                        iconBg: 'bg-[#e8f9fb] text-[#148794]',
+                      },
+                    ]),
               ].map((item) => {
                 const Icon = item.icon;
                 return (
                   <Link
                     key={item.href}
                     href={item.href}
-                    className="flex items-center gap-4 px-5 py-3.5 hover:bg-[#f8f9fc] transition group"
+                    className="flex flex-col sm:flex-row sm:items-center gap-2.5 sm:gap-4 p-4 sm:px-5 sm:py-3.5 hover:bg-[#f8f9fc] transition group"
                   >
                     <div className={`h-10 w-10 rounded-full flex items-center justify-center shrink-0 ${item.iconBg}`}>
                       <Icon className="h-4 w-4" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <div className="text-sm font-semibold text-[#1c232f] group-hover:text-[#7267ef]">
+                      <div className="text-xs sm:text-sm font-semibold text-[#1c232f] group-hover:text-[#7267ef]">
                         {item.title}
                       </div>
-                      <div className="text-xs text-[#6c757d] truncate">{item.desc}</div>
+                      <div className="text-[11px] sm:text-xs text-[#6c757d] line-clamp-2 sm:truncate">{item.desc}</div>
                     </div>
-                    <ArrowRight className="h-4 w-4 text-[#bec8d0] group-hover:text-[#7267ef] shrink-0" />
+                    <ArrowRight className="hidden sm:block h-4 w-4 text-[#bec8d0] group-hover:text-[#7267ef] shrink-0" />
                   </Link>
                 );
               })}

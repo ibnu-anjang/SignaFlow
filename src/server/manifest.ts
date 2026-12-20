@@ -5,6 +5,7 @@ import { resolveLayoutByIdOrCode } from '@/server/layout-presets';
 import { formatDateOnly, mapPlaylist, mapScreenLayout } from '@/server/mappers';
 import { prisma } from '@/server/prisma';
 import { getConnectedDeviceIds, sendKioskEvent } from '@/server/sse';
+import { recordActivityLog } from '@/server/activity-log';
 
 const playlistInclude = {
   items: {
@@ -56,7 +57,7 @@ export async function buildDeviceManifest(
         playlist: { isActive: true },
         zone: { layoutId: resolvedLayout.id },
       },
-      orderBy: [{ priority: 'desc' }, { updatedAt: 'desc' }],
+      orderBy: [{ queueOrder: 'asc' }, { priority: 'desc' }, { updatedAt: 'desc' }],
       include: {
         zone: { select: { id: true, code: true } },
         playlist: {
@@ -69,7 +70,7 @@ export async function buildDeviceManifest(
         isActive: true,
         OR: [{ deviceId: device.id }, { deviceId: null }],
       },
-      orderBy: [{ priority: 'desc' }, { updatedAt: 'desc' }, { measuredAt: 'desc' }],
+      orderBy: [{ queueOrder: 'asc' }, { priority: 'desc' }, { updatedAt: 'desc' }, { measuredAt: 'desc' }],
     }),
   ]);
 
@@ -88,6 +89,7 @@ export async function buildDeviceManifest(
     daysOfWeek: s.daysOfWeek,
     startTime: s.startTime,
     endTime: s.endTime,
+    queueOrder: s.queueOrder,
     priority: s.priority,
     playlist: mapPlaylist(s.playlist),
   }));
@@ -103,6 +105,7 @@ export async function buildDeviceManifest(
     daysOfWeek: g.daysOfWeek,
     startTime: g.startTime,
     endTime: g.endTime,
+    queueOrder: g.queueOrder,
     priority: g.priority,
   }));
 
@@ -120,12 +123,19 @@ export async function buildDeviceManifest(
 
   const requiredAssets = Array.from(assetMap.values());
 
+  const ticker = {
+    enabled: device.tickerEnabled,
+    text: device.tickerText,
+    showClock: device.showClock,
+  };
+
   const hashBasis = {
     deviceId: device.id,
     layout: mappedLayout,
     fallbackPlaylist,
     schedules: mappedSchedules,
     greenSpeeds: mappedGreenSpeeds,
+    ticker,
   };
 
   const manifestHash = computeManifestHash(hashBasis);
@@ -143,25 +153,60 @@ export async function buildDeviceManifest(
     fallbackPlaylist,
     schedules: mappedSchedules,
     greenSpeeds: mappedGreenSpeeds,
+    ticker,
     requiredAssets,
   };
 }
 
 export async function notifyManifestUpdated(deviceId?: string | null): Promise<void> {
   const targetIds = deviceId ? [deviceId] : getConnectedDeviceIds();
+  if (targetIds.length === 0) {
+    await recordActivityLog({
+      deviceId: deviceId ?? null,
+      source: 'SERVER',
+      level: 'WARN',
+      eventType: 'SERVER_SSE_NO_TARGET',
+      message: deviceId
+        ? 'Pembaruan konten siap dikirim, tetapi TV tujuan sedang tidak terhubung live (TV akan sinkron via heartbeat berikutnya).'
+        : 'Pembaruan konten siap dikirim, tetapi saat ini belum ada TV yang terhubung live via SSE (TV akan sinkron saat online).',
+    });
+    return;
+  }
+
+  let pushedCount = 0;
   await Promise.all(
     targetIds.map(async (id) => {
       try {
         const manifest = await buildDeviceManifest(id);
         if (!manifest) return;
-        sendKioskEvent(id, {
+        const sent = sendKioskEvent(id, {
           type: 'MANIFEST_UPDATED',
           latestManifestHash: manifest.manifestHash,
           serverTimestampMs: Date.now(),
         });
+        if (sent > 0) {
+          pushedCount++;
+        }
       } catch (err) {
         console.error(`Failed to push MANIFEST_UPDATED to device ${id}:`, err);
+        await recordActivityLog({
+          deviceId: id,
+          source: 'SERVER',
+          level: 'ERROR',
+          eventType: 'SERVER_SSE_PUSH',
+          message: `Gagal membangun atau mengirim pembaruan konten real-time ke TV (${err instanceof Error ? err.message : 'Unknown error'}).`,
+        });
       }
     }),
   );
+
+  if (pushedCount > 0) {
+    await recordActivityLog({
+      deviceId: deviceId ?? null,
+      source: 'SERVER',
+      level: 'INFO',
+      eventType: 'SERVER_SSE_PUSH',
+      message: `Server mengirim sinyal sinkronisasi konten terbaru (real-time SSE) ke ${pushedCount} TV yang sedang terhubung.`,
+    });
+  }
 }

@@ -73,6 +73,8 @@ export interface SaveMediaOptions {
   fitMode?: MediaFitMode;
   crop?: ImageCropRect | null;
   resizeToTarget?: boolean;
+  resizeWidth?: number | null;
+  resizeHeight?: number | null;
   reportedWidth?: number | null;
   reportedHeight?: number | null;
 }
@@ -504,9 +506,17 @@ export async function saveUploadedMedia(
       pipeline = pipeline.extract({ left: x, top: y, width, height });
     }
 
-    if (options.resizeToTarget) {
+    const targetResizeW = options.resizeWidth && options.resizeWidth >= 16 ? Math.min(options.resizeWidth, 7680) : null;
+    const targetResizeH = options.resizeHeight && options.resizeHeight >= 16 ? Math.min(options.resizeHeight, 7680) : null;
+
+    if (targetResizeW && targetResizeH) {
+      pipeline = pipeline.resize(targetResizeW, targetResizeH, {
+        fit: options.crop || fitMode === 'FILL' ? 'fill' : fitMode === 'CONTAIN' ? 'contain' : 'cover',
+        background: { r: 0, g: 0, b: 0, alpha: 1 },
+      });
+    } else if (options.resizeToTarget) {
       pipeline = pipeline.resize(zoneSpec.width, zoneSpec.height, {
-        fit: options.crop ? 'fill' : fitMode === 'CONTAIN' ? 'contain' : 'cover',
+        fit: options.crop || fitMode === 'FILL' ? 'fill' : fitMode === 'CONTAIN' ? 'contain' : 'cover',
         withoutEnlargement: true,
         background: { r: 0, g: 0, b: 0, alpha: 1 },
       });

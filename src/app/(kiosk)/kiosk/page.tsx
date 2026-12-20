@@ -56,7 +56,12 @@ function ZonePlayer({ playlist }: { playlist: PlaylistDTO | null }) {
 
   const item = playlist.items[idx % playlist.items.length];
   const asset = item.mediaAsset;
-  const fitClass = asset.fitMode === 'CONTAIN' ? 'object-contain' : 'object-cover';
+  const fitClass =
+    asset.fitMode === 'FILL'
+      ? 'object-fill'
+      : asset.fitMode === 'CONTAIN'
+        ? 'object-contain'
+        : 'object-cover';
 
   if (asset.type === 'IMAGE') {
     // eslint-disable-next-line @next/next/no-img-element
@@ -86,6 +91,7 @@ export default function KioskPage() {
   const [statusLabel, setStatusLabel] = useState('Memulai...');
   const [hideCursor, setHideCursor] = useState(false);
   const [tick, setTick] = useState(0);
+  const [clockNow, setClockNow] = useState(() => new Date());
   const manifestRef = useRef<DeviceManifestDTO | null>(null);
   const clockOffsetRef = useRef(0);
   const sseAbortRef = useRef<AbortController | null>(null);
@@ -107,10 +113,14 @@ export default function KioskPage() {
     };
   }, []);
 
-  // Re-evaluate schedule windows every 15s (React preserves running <video> if playlist.id/version unchanged!)
+  // Re-evaluate schedule windows every 15s & live clock every 1s
   useEffect(() => {
     const t = setInterval(() => setTick((n) => n + 1), 15000);
-    return () => clearInterval(t);
+    const c = setInterval(() => setClockNow(new Date(Date.now() + clockOffsetRef.current)), 1000);
+    return () => {
+      clearInterval(t);
+      clearInterval(c);
+    };
   }, []);
 
   useEffect(() => {
@@ -402,7 +412,10 @@ export default function KioskPage() {
   const offset = clockOffsetRef.current;
   const activeGs = (manifest.greenSpeeds || [])
     .filter((g) => isActiveNow(g, offset))
-    .sort((a, b) => b.priority - a.priority)[0];
+    .sort((a, b) => (a.queueOrder ?? 1) - (b.queueOrder ?? 1) || b.priority - a.priority)[0];
+  const ticker = manifest.ticker ?? { enabled: false, text: null, showClock: false };
+  const hasTickerText = Boolean(ticker.enabled && ticker.text);
+  const showFooterBar = Boolean(activeGs || hasTickerText || ticker.showClock);
 
   return (
     <div className={`relative h-screen w-screen overflow-hidden bg-slate-950 ${hideCursor ? 'cursor-none' : ''}`}>
@@ -415,10 +428,25 @@ export default function KioskPage() {
       </div>
 
       {zones.map((slot) => {
-        const match = manifest.schedules
+        const matches = manifest.schedules
           .filter((s) => (s.zoneId === slot.id || s.zone === slot.code) && isActiveNow(s, offset))
-          .sort((a, b) => b.priority - a.priority)[0];
-        const playlist = match?.playlist || (zones.length === 1 || slot.code === 'FULL' ? manifest.fallbackPlaylist : null);
+          .sort((a, b) => (a.queueOrder ?? 1) - (b.queueOrder ?? 1) || b.priority - a.priority);
+
+        let playlist: PlaylistDTO | null = null;
+        if (matches.length === 1) {
+          playlist = matches[0].playlist;
+        } else if (matches.length > 1) {
+          const mergedItems = matches.flatMap((m) => m.playlist.items);
+          playlist = {
+            ...matches[0].playlist,
+            id: matches.map((m) => `${m.id}:v${m.playlist.version}`).join('|'),
+            version: matches.reduce((sum, m) => sum + m.playlist.version, 0),
+            items: mergedItems,
+            itemCount: mergedItems.length,
+          };
+        } else if (zones.length === 1 || slot.code === 'FULL') {
+          playlist = manifest.fallbackPlaylist;
+        }
 
         return (
           <div
@@ -436,18 +464,49 @@ export default function KioskPage() {
         );
       })}
 
-      {activeGs && (
-        <div className="fixed left-5 right-5 bottom-5 z-20 rounded-xl bg-emerald-950/90 border border-emerald-500 px-5 py-3.5 flex items-center justify-between text-white shadow-xl">
-          <div>
-            <div className="text-xs font-semibold uppercase tracking-wider text-emerald-300">{activeGs.title}</div>
-            {activeGs.notes && <div className="text-sm text-emerald-50 mt-0.5">{activeGs.notes}</div>}
-          </div>
-          <div className="text-right">
-            <div className="text-2xl font-extrabold text-emerald-300">{activeGs.speedText}</div>
-            <div className="text-xs text-emerald-200">
-              Diukur {new Date(activeGs.measuredAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
+      {/* UNIFIED BOTTOM BAR (Anti-Timpa: Green Speed + Running Text + Jam Live) */}
+      {showFooterBar && (
+        <div className="fixed inset-x-0 bottom-0 z-20 h-16 bg-slate-950/92 backdrop-blur-md border-t border-slate-700/80 flex items-center text-white shadow-2xl">
+          {activeGs && (
+            <div className="shrink-0 h-full px-4 bg-emerald-950/95 border-r border-emerald-500/50 flex items-center gap-3">
+              <div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-300 leading-none">
+                  {activeGs.title}
+                </div>
+                {activeGs.notes && (
+                  <div className="text-[11px] text-emerald-100/90 mt-0.5 max-w-[200px] truncate">{activeGs.notes}</div>
+                )}
+              </div>
+              <div className="text-right">
+                <div className="text-lg sm:text-xl font-extrabold text-emerald-300 leading-none">{activeGs.speedText}</div>
+                <div className="text-[10px] text-emerald-200/80 mt-0.5">
+                  {new Date(activeGs.measuredAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
+                </div>
+              </div>
             </div>
+          )}
+
+          <div className="flex-1 min-w-0 overflow-hidden px-4">
+            {hasTickerText ? (
+              <div className="sf-marquee-track text-sm sm:text-base font-semibold tracking-wide text-slate-100">
+                {ticker.text}
+              </div>
+            ) : activeGs && !ticker.showClock ? (
+              <div className="text-xs text-slate-300 truncate">{activeGs.notes || ''}</div>
+            ) : null}
           </div>
+
+          {ticker.showClock && (
+            <div className="shrink-0 h-full px-4 bg-slate-900/95 border-l border-slate-700/80 flex flex-col items-end justify-center">
+              <div className="font-mono text-lg sm:text-xl font-extrabold text-white leading-none">
+                {clockNow.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' })}
+                <span className="text-[11px] font-semibold text-emerald-400 ml-1">WIB</span>
+              </div>
+              <div className="text-[10px] text-slate-300 mt-1">
+                {clockNow.toLocaleDateString('id-ID', { weekday: 'short', day: '2-digit', month: 'short' })}
+              </div>
+            </div>
+          )}
         </div>
       )}
     </div>

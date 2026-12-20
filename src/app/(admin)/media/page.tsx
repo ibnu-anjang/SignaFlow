@@ -36,6 +36,7 @@ export default function MediaPage() {
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'IMAGE' | 'VIDEO'>('ALL');
   const [loading, setLoading] = useState(true);
+  const [uploadOpen, setUploadOpen] = useState(false);
 
   // Upload form state
   const [file, setFile] = useState<File | null>(null);
@@ -271,9 +272,26 @@ export default function MediaPage() {
         description="Upload foto/video dengan inspeksi magic-bytes, preview sebelum simpan, crop otomatis, dan tombol 1-klik Tayangkan ke TV."
       />
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
+      <div className="flex justify-end">
+        <Button type="button" variant="primary" onClick={() => setUploadOpen(true)}><Upload className="h-4 w-4" /> Upload Media Baru</Button>
+      </div>
+
+       {uploadOpen && (
+         <div className="fixed inset-0 z-40 flex items-center justify-center bg-slate-900/50 p-4" role="dialog" aria-modal="true">
+           <div className="max-h-[90vh] w-full max-w-4xl overflow-y-auto rounded-xl bg-white shadow-2xl">
+             <div className="flex items-center justify-between border-b border-[#e5e9f2] px-4 py-3">
+               <div>
+                 <h2 className="font-bold text-[#1c232f]">Upload Media Baru</h2>
+                 <p className="text-xs text-[#6c757d]">JPG/PNG/WebP maks 25MB - MP4/WebM maks 250MB</p>
+               </div>
+               <Button type="button" onClick={() => setUploadOpen(false)}>Tutup</Button>
+             </div>
+             </div>
+           </div>
+         )}
+              <div className="grid grid-cols-1 gap-5 p-4 sm:p-5 lg:grid-cols-2">
         <Card>
-          <CardHeader title="Upload Media Baru" subtitle="JPG/PNG/WebP maks 25MB • MP4/WebM maks 250MB" />
+          <CardHeader title="Upload Media Baru" subtitle="JPG/PNG/WebP maks 25MB - MP4/WebM maks 250MB" />
           <form onSubmit={handleUpload} className="p-4 sm:p-5 space-y-4">
             <Field label="Pilih File Foto / Video">
               <input
@@ -307,7 +325,7 @@ export default function MediaPage() {
                 >
                   {allZones.map((z) => (
                     <option key={z.id} value={z.id}>
-                      {z.layoutCode} → {z.label} ({z.width}×{z.height})
+                      {z.layoutCode} {"->"} {z.label} ({z.width}x{z.height})
                     </option>
                   ))}
                 </select>
@@ -381,8 +399,8 @@ export default function MediaPage() {
               <div className="rounded-lg border border-[#e5e9f2] bg-[#f8f9fa] p-3 text-xs space-y-1.5">
                 <div className="flex flex-wrap gap-1.5">
                   <Badge tone="info">{inspectResult.type}</Badge>
-                  <Badge tone="neutral">Asli: {inspectResult.width}×{inspectResult.height}</Badge>
-                  <Badge tone="success">Target: {inspectResult.targetWidth}×{inspectResult.targetHeight}</Badge>
+                  <Badge tone="neutral">Asli: {inspectResult.width}x{inspectResult.height}</Badge>
+                  <Badge tone="success">Target: {inspectResult.targetWidth}x{inspectResult.targetHeight}</Badge>
                 </div>
                 {inspectResult.warnings.length > 0 ? (
                   <ul className="list-disc pl-4 text-[#c27400] space-y-0.5">
@@ -446,7 +464,7 @@ export default function MediaPage() {
           />
         )}
 
-        {/* Mobile Card View (< md) — ZERO horizontal scroll! */}
+        {/* Mobile Card View (< md) ÃƒÆ’Ã†â€™Ãƒâ€šÃ‚Â¢ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â€šÂ¬Ã…Â¡Ãƒâ€šÃ‚Â¬ÃƒÆ’Ã‚Â¢ÃƒÂ¢Ã¢â‚¬Å¡Ã‚Â¬Ãƒâ€šÃ‚Â ZERO horizontal scroll! */}
         <div className="md:hidden divide-y divide-[#edf0f5] max-h-[65vh] overflow-y-auto">
           {isAdmin && sel.pageItems.length > 0 && (
             <div className="px-4 py-2 bg-[#f8f9fa] text-xs text-[#5b6b79]">
@@ -481,11 +499,11 @@ export default function MediaPage() {
                   <div className="font-semibold text-sm text-[#1c232f] truncate">{m.title}</div>
                   <div className="flex flex-wrap gap-1">
                     <Badge tone="info">{m.type}</Badge>
-                    <Badge tone="neutral">{m.width}×{m.height}</Badge>
+                    <Badge tone="neutral">{m.width}x{m.height}</Badge>
                     <Badge tone="neutral">{m.fitMode}</Badge>
                   </div>
                   <div className="text-[11px] text-[#6c757d]">
-                    {formatBytes(m.sizeBytes)} • Zona {m.targetZone}
+                    {formatBytes(m.sizeBytes)} - Zona {m.targetZone}
                   </div>
                   <div className="flex items-center gap-2 pt-1">
                     <Button size="sm" variant="primary" className="flex-1" onClick={() => openQuickPublish(m)}>
@@ -556,13 +574,13 @@ export default function MediaPage() {
                     </td>
                     <td className="px-4 py-3 text-xs">
                       <Badge tone="info">{m.type}</Badge>{' '}
-                      <span className="font-medium text-[#3e4853]">{m.width}×{m.height}</span>
-                      <div className="text-[#6c757d] mt-0.5">{m.targetZone} • {m.fitMode}</div>
+                      <span className="font-medium text-[#3e4853]">{m.width}x{m.height}</span>
+                      <div className="text-[#6c757d] mt-0.5">{m.targetZone} - {m.fitMode}</div>
                     </td>
                     <td className="px-4 py-3 text-xs text-[#5b6b79]">
                       <div>{formatBytes(m.sizeBytes)}</div>
                       <div className="font-mono text-[11px] text-[#8996a4]" title={m.checksumSha256}>
-                        {m.checksumSha256.slice(0, 14)}…
+                        {m.checksumSha256.slice(0, 14)}...
                       </div>
                     </td>
                     <td className="px-4 py-3 text-right">
@@ -631,7 +649,7 @@ export default function MediaPage() {
                 <select className={inputClass} value={quickZoneId} onChange={(e) => setQuickZoneId(e.target.value)} required>
                   {quickZones.map((z) => (
                     <option key={z.id} value={z.id}>
-                      {z.layoutCode} → {z.label} ({z.width}×{z.height})
+                      {z.layoutCode}{' -> '}{z.label} ({z.width}x{z.height})
                     </option>
                   ))}
                 </select>

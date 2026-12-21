@@ -98,6 +98,6 @@ exit /b 0
 set "TIP_ICON=%~1"
 set "TIP_TITLE=%~2"
 set "TIP_MSG=%~3"
-start "" /b powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command ^
+start "" powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command ^
   "try { Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing; $n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = if (Test-Path '%ICON_PATH%') { New-Object System.Drawing.Icon('%ICON_PATH%') } else { [System.Drawing.SystemIcons]::Information }; $n.Visible = $true; $icon = [System.Windows.Forms.ToolTipIcon]::%TIP_ICON%; $n.ShowBalloonTip(5000, '%TIP_TITLE%', '%TIP_MSG%', $icon); Start-Sleep -Seconds 5; $n.Dispose() } catch {}" >nul 2>&1
 goto :eof

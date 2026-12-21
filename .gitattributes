@@ -4,6 +4,7 @@
 
 # Force LF on shell scripts, Dockerfiles, and Caddyfile
 *.sh text eol=lf
+*.bat text eol=crlf
 Dockerfile text eol=lf
 Caddyfile text eol=lf
 *.ts text eol=lf

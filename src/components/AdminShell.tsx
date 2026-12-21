@@ -144,9 +144,12 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
       {/* Brand Block */}
       <div className="h-[64px] lg:h-[70px] px-5 bg-[#161c25] flex items-center justify-between shrink-0">
         <Link href="/dashboard" onClick={() => setMobileOpen(false)} className="flex items-center gap-3">
-          <div className="h-9 w-9 rounded-lg bg-[#7267ef] text-white flex items-center justify-center shadow-sm">
-            <Tv className="h-5 w-5" />
-          </div>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img
+            src="/signaflow-logo.png"
+            alt="SignaFlow"
+            className="h-9 w-9 rounded-lg object-cover shrink-0 shadow-sm"
+          />
           <div>
             <div className="text-[16px] font-bold tracking-tight text-white leading-none">SignaFlow</div>
             <div className="text-[11px] text-[#8996a4] mt-1">

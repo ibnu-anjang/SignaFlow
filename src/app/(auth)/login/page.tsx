@@ -2,7 +2,7 @@
 
 import React, { useState } from 'react';
 import { useRouter } from 'next/navigation';
-import { Lock, Mail, ShieldCheck, Tv } from 'lucide-react';
+import { Lock, Mail, ShieldCheck } from 'lucide-react';
 import { apiJson, ApiClientError } from '@/lib/api-client';
 import { Alert, Button, Field, inputClass } from '@/components/ui/primitives';
 
@@ -32,11 +32,13 @@ export default function LoginPage() {
       <div className="w-full max-w-[420px]">
         <div className="dk-card overflow-hidden">
           <div className="bg-[#1c232f] px-7 py-6 text-center">
-            <div className="mx-auto h-11 w-11 rounded-xl bg-[#7267ef] text-white flex items-center justify-center shadow-sm">
-              <Tv className="h-6 w-6" />
-            </div>
-            <h1 className="mt-3 text-xl font-bold text-white">SignaFlow CMS</h1>
-            <p className="mt-1 text-xs text-[#94a3b8]">Digital Signage Control &amp; Kiosk Management</p>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/signaflow-wordmark.png"
+              alt="SignaFlow"
+              className="mx-auto h-9 w-auto object-contain"
+            />
+            <p className="mt-2.5 text-xs text-[#94a3b8]">Digital Signage Control &amp; Kiosk Management</p>
           </div>
 
           <div className="p-7 space-y-5">

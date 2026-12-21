@@ -4,6 +4,10 @@ import './globals.css';
 export const metadata: Metadata = {
   title: 'SignaFlow — Digital Signage CMS',
   description: 'Platform Digital Signage Offline-First dengan Layout & Zona Dinamis',
+  icons: {
+    icon: '/signaflow-logo.png',
+    apple: '/signaflow-logo.png',
+  },
 };
 
 export default function RootLayout({

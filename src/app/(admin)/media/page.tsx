@@ -46,7 +46,7 @@ export default function MediaPage() {
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState<'ALL' | 'IMAGE' | 'VIDEO'>('ALL');
   const [loading, setLoading] = useState(true);
-  const [uploadOpen, setUploadOpen] = useState(false);
+  const [bulkDeleting, setBulkDeleting] = useState(false);
 
   // Pop-up Modal Upload Media
   const [uploadOpen, setUploadOpen] = useState(false);
@@ -55,6 +55,7 @@ export default function MediaPage() {
   const [title, setTitle] = useState('');
   const [targetZoneId, setTargetZoneId] = useState('');
   const [fitMode, setFitMode] = useState<MediaFitMode>('COVER');
+  const [durationSeconds, setDurationSeconds] = useState(10);
   const [enableCrop, setEnableCrop] = useState(false);
   const [cropX, setCropX] = useState(0);
   const [cropY, setCropY] = useState(0);
@@ -106,6 +107,27 @@ export default function MediaPage() {
   }, [playlists]);
 
   const quickDevice = devices.find((d) => d.id === quickDeviceId) || null;
+  const allZones = useMemo(
+    () => layouts.flatMap((layout) =>
+      layout.zones.map((zone) => ({
+        ...zone,
+        layoutCode: layout.code,
+      }))
+    ),
+    [layouts]
+  );
+  const quickZones = useMemo(() => {
+    if (quickDevice) {
+      const layout = layouts.find((item) => item.id === quickDevice.layoutId);
+      if (layout) {
+        return layout.zones.map((zone) => ({
+          ...zone,
+          layoutCode: layout.code,
+        }));
+      }
+    }
+    return allZones;
+  }, [allZones, layouts, quickDevice]);
 
   async function loadAll(q = search, t = typeFilter) {
     setLoading(true);

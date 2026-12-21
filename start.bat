@@ -31,6 +31,7 @@ if /i "%~1"=="--build" set "BUILD_FLAG=--build"
 if /i "%~1"=="-b" set "BUILD_FLAG=--build"
 if /i "%~1"=="--no-open" set "OPEN_BROWSER=0"
 if /i "%~1"=="--no-pause" set "NO_PAUSE=1"
+if /i "%~1"=="--bg" set "NO_PAUSE=1"
 shift
 goto :parse_args
 
@@ -69,20 +70,21 @@ if errorlevel 1 (
   exit /b 1
 )
 
-echo ^>^> Menunggu layanan siap ^(/api/v1/health^)...
+echo ^>^> Menunggu layanan siap ^(healthcheck Docker^)...
 set "READY=0"
-for /L %%I in (1,1,45) do (
-  powershell -NoProfile -Command "[System.Net.ServicePointManager]::ServerCertificateValidationCallback = {$true}; try { $r = Invoke-WebRequest -UseBasicParsing -TimeoutSec 2 'https://127.0.0.1/api/v1/health'; if ($r.StatusCode -eq 200) { exit 0 } else { exit 1 } } catch { exit 1 }" >nul 2>&1
-  if not errorlevel 1 (
-    set "READY=1"
-    goto :ready_done
+for /L %%I in (1,1,60) do (
+  for /f "usebackq delims=" %%H in (`docker inspect -f "{{.State.Health.Status}}" signaflow-app 2^>nul`) do (
+    if /i "%%H"=="healthy" (
+      set "READY=1"
+      goto :ready_done
+    )
   )
   timeout /t 1 /nobreak >nul
 )
 
 :ready_done
 if "%READY%"=="0" (
-  echo [Peringatan] Healthcheck belum merespons dalam 45 detik. Cek log: docker compose logs -f
+  echo [Peringatan] Server belum healthy dalam 60 detik. Cek log: docker compose logs -f
   if "%NO_PAUSE%"=="0" pause
   exit /b 1
 )
@@ -93,7 +95,7 @@ echo   SignaFlow aktif dan sehat!
 echo   Dashboard CMS  : %APP_URL%/dashboard
 echo   Layar TV Kiosk : %KIOSK_URL%
 echo   Matikan App    : klik ganda stop.bat
-echo   Menu Kontrol   : klik ganda SignaFlow.bat
+echo   GUI Kontrol    : klik ganda SignaFlow.bat
 echo ===================================================
 echo.
 

@@ -77,7 +77,7 @@ if ! is_running; then
   ./start.sh
   echo ""
   echo "Pilih langkah selanjutnya:"
-  echo "  [M] Masuk ke Menu Kontrol (Kiosk / Stop / Update / Backup)"
+  echo "  [M] Masuk ke Menu Kontrol (Buka Kiosk / Stop / Update)"
   echo "  [Enter] Tutup jendela ini (Server tetap berjalan)"
   echo ""
   read -r -p "Pilihan [M/Enter]: " choice
@@ -89,7 +89,7 @@ fi
 while true; do
   clear 2>/dev/null || true
   echo "===================================================="
-  echo "  SignaFlow — Panel Kontrol & Maintenance"
+  echo "  SignaFlow — Status & Kontrol Cepat"
   echo "===================================================="
   echo ""
   if is_running; then
@@ -104,52 +104,46 @@ while true; do
   echo "  Pilih aksi:"
   echo "    [1] Buka Dashboard CMS di Browser"
   echo "    [2] Buka Layar TV Kiosk (/kiosk)"
-  echo "    [3] Nyalakan Server Docker (Start)"
-  echo "    [4] Matikan Server Docker (Stop Aman)"
-  echo "    [5] Update dari Git & Rebuild Server"
-  echo "    [6] Backup Database + Media (.tar.gz)"
-  echo "    [7] Cek Status, Pemakaian RAM & Log Terbaru"
-  echo "    [8] Mode Dev Frontend (DB + Next.js Turbopack)"
+  echo "    [3] Matikan Server (Stop)"
+  echo "    [4] Nyalakan Server (Start)"
+  echo "    [5] Update & Rebuild dari Git"
   echo "    [0] Keluar (tutup jendela ini)"
   echo ""
-  read -r -p "  Pilihan [0-8]: " ans
+  read -r -p "  Pilihan [0-5]: " ans
   echo ""
 
   case "$ans" in
     1)
-      if ! is_running; then ./start.sh; else open_url "${APP_URL}/dashboard"; fi
+      if ! is_running; then
+        ./start.sh
+      else
+        open_url "${APP_URL}/dashboard"
+      fi
       ;;
     2)
-      if ! is_running; then ./start.sh --no-open; fi
+      if ! is_running; then
+        ./start.sh --no-open
+      fi
       open_url "${APP_URL}/kiosk"
       ;;
     3)
-      ./start.sh --no-open
+      ./stop.sh
+      echo ""
       read -r -p "  Tekan Enter untuk kembali ke menu..."
       ;;
     4)
-      ./stop.sh
+      if is_running; then
+        echo "  Server sudah AKTIF di ${APP_URL}/dashboard (tidak membuka browser baru)."
+      else
+        ./start.sh
+      fi
+      echo ""
       read -r -p "  Tekan Enter untuk kembali ke menu..."
       ;;
     5)
       ./scripts/update.sh
-      read -r -p "  Tekan Enter untuk kembali ke menu..."
-      ;;
-    6)
-      ./scripts/backup.sh
-      read -r -p "  Tekan Enter untuk kembali ke menu..."
-      ;;
-    7)
-      docker compose ps -a
-      echo ""
-      docker stats --no-stream signaflow-db signaflow-app signaflow-proxy 2>/dev/null || true
-      echo ""
-      docker compose logs --tail=20 app 2>/dev/null || true
       echo ""
       read -r -p "  Tekan Enter untuk kembali ke menu..."
-      ;;
-    8)
-      npm run start:dev
       ;;
     0|"")
       exit 0

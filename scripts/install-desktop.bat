@@ -3,9 +3,13 @@ setlocal EnableExtensions
 
 cd /d "%~dp0\.."
 set "REPO_DIR=%CD%"
-set "TARGET_BAT=%REPO_DIR%\SignaFlow.bat"
+set "VBS_SCRIPT=%REPO_DIR%\scripts\launch-ui.vbs"
 set "ICON_PATH=%REPO_DIR%\public\signaflow-logo.ico"
-title SignaFlow - Pasang Shortcut Desktop Windows
+
+set "SILENT=0"
+if /i "%~1"=="--silent" set "SILENT=1"
+
+title SignaFlow - Pasang Shortcut GUI Windows
 
 powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "$ws = New-Object -ComObject WScript.Shell;" ^
@@ -14,7 +18,8 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "foreach ($dir in @($desktop, $startMenu)) {" ^
   "  if (Test-Path $dir) {" ^
   "    $lnk = $ws.CreateShortcut((Join-Path $dir 'SignaFlow.lnk'));" ^
-  "    $lnk.TargetPath = '%TARGET_BAT%';" ^
+  "    $lnk.TargetPath = 'wscript.exe';" ^
+  "    $lnk.Arguments = '\"' + '%VBS_SCRIPT%' + '\"';" ^
   "    $lnk.WorkingDirectory = '%REPO_DIR%';" ^
   "    if (Test-Path '%ICON_PATH%') { $lnk.IconLocation = '%ICON_PATH%' };" ^
   "    $lnk.Description = 'SignaFlow Status, Launcher & Kontrol Server';" ^
@@ -24,10 +29,12 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
 
 if exist "%SystemRoot%\System32\ie4uinit.exe" "%SystemRoot%\System32\ie4uinit.exe" -show >nul 2>&1
 
+if "%SILENT%"=="1" exit /b 0
+
 echo.
 echo ===================================================
-echo   Shortcut SignaFlow berhasil dipasang di:
-echo     - Desktop     : SignaFlow.lnk
+echo   Shortcut GUI SignaFlow berhasil dipasang di:
+echo     - Desktop     : SignaFlow.lnk ^(tanpa jendela CMD^)
 echo     - Start Menu  : SignaFlow
 echo.
 echo   Tinggal klik ganda ikon SignaFlow di Desktop!

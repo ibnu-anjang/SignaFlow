@@ -13,8 +13,13 @@ export interface ActivityLogInput {
   metadata?: Record<string, unknown>;
 }
 
+const PRUNE_INTERVAL_MS = 24 * 60 * 60_000;
+const INFO_LOG_RETENTION_DAYS = 30;
+const globalForPrune = globalThis as unknown as { __signaflowLastLogPruneMs?: number };
+
 /**
  * Merekam log aktivitas ke database dengan aman (non-blocking agar tidak menggagalkan proses utama).
+ * Sekaligus melakukan pemangkasan ringan log INFO > 30 hari maksimal 1x per 24 jam agar tabel tetap ringan.
  */
 export async function recordActivityLog(input: ActivityLogInput): Promise<void> {
   try {
@@ -29,6 +34,16 @@ export async function recordActivityLog(input: ActivityLogInput): Promise<void> 
         metadata: (input.metadata ?? {}) as Prisma.InputJsonValue,
       },
     });
+
+    const now = Date.now();
+    const lastPruned = globalForPrune.__signaflowLastLogPruneMs ?? 0;
+    if (now - lastPruned > PRUNE_INTERVAL_MS) {
+      globalForPrune.__signaflowLastLogPruneMs = now;
+      const cutoff = new Date(now - INFO_LOG_RETENTION_DAYS * 86_400_000);
+      await prisma.deviceLog.deleteMany({
+        where: { level: 'INFO', createdAt: { lt: cutoff } },
+      });
+    }
   } catch (err) {
     console.error('recordActivityLog failed:', err);
   }

@@ -7,6 +7,29 @@ import { prisma } from '@/server/prisma';
 import { getConnectedDeviceIds, sendKioskEvent } from '@/server/sse';
 import { recordActivityLog } from '@/server/activity-log';
 
+interface ManifestCacheEntry {
+  manifest: DeviceManifestDTO;
+  cachedAtMs: number;
+}
+
+const MANIFEST_CACHE_TTL_MS = 60_000;
+const globalForManifest = globalThis as unknown as {
+  __signaflowManifestCache?: Map<string, ManifestCacheEntry>;
+};
+const manifestCache: Map<string, ManifestCacheEntry> =
+  globalForManifest.__signaflowManifestCache ?? new Map();
+if (!globalForManifest.__signaflowManifestCache) {
+  globalForManifest.__signaflowManifestCache = manifestCache;
+}
+
+export function invalidateManifestCache(deviceId?: string | null): void {
+  if (deviceId) {
+    manifestCache.delete(deviceId);
+  } else {
+    manifestCache.clear();
+  }
+}
+
 const playlistInclude = {
   items: {
     orderBy: { sortOrder: 'asc' as const },
@@ -25,6 +48,14 @@ const playlistInclude = {
 export async function buildDeviceManifest(
   deviceId: string,
 ): Promise<DeviceManifestDTO | null> {
+  const cached = manifestCache.get(deviceId);
+  if (cached && Date.now() - cached.cachedAtMs < MANIFEST_CACHE_TTL_MS) {
+    return {
+      ...cached.manifest,
+      serverTimestampMs: Date.now(),
+    };
+  }
+
   const device = await prisma.device.findUnique({
     where: { id: deviceId },
     include: {
@@ -141,7 +172,7 @@ export async function buildDeviceManifest(
   const manifestHash = computeManifestHash(hashBasis);
   const now = Date.now();
 
-  return {
+  const built: DeviceManifestDTO = {
     deviceId: device.id,
     deviceName: device.name,
     layoutMode: mappedLayout.code,
@@ -156,9 +187,13 @@ export async function buildDeviceManifest(
     ticker,
     requiredAssets,
   };
+
+  manifestCache.set(device.id, { manifest: built, cachedAtMs: now });
+  return built;
 }
 
 export async function notifyManifestUpdated(deviceId?: string | null): Promise<void> {
+  invalidateManifestCache(deviceId);
   const targetIds = deviceId ? [deviceId] : getConnectedDeviceIds();
   if (targetIds.length === 0) {
     await recordActivityLog({

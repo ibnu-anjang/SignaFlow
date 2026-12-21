@@ -2,6 +2,10 @@ import crypto from 'node:crypto';
 import fs from 'node:fs/promises';
 import path from 'node:path';
 import sharp from 'sharp';
+
+// Hemat RAM libvips di server: jangan tahan cache bitmap antar request
+sharp.cache(false);
+sharp.concurrency(1);
 import {
   SCREEN_CANVAS_HEIGHT,
   SCREEN_CANVAS_WIDTH,
@@ -563,7 +567,9 @@ export async function saveUploadedMedia(
   const sampleLimit = 512 * 1024;
   const headChunks: Buffer[] = [];
   let headBytes = 0;
-  let tailBuffer = Buffer.alloc(0);
+  const tailChunks: Buffer[] = [];
+  let tailBytes = 0;
+  const needsTail = format.mimeType === 'video/mp4';
 
   try {
     const reader = file.stream().getReader();
@@ -588,9 +594,12 @@ export async function saveUploadedMedia(
           headChunks.push(take);
           headBytes += take.byteLength;
         }
-        tailBuffer = Buffer.concat([tailBuffer, chunk]);
-        if (tailBuffer.length > sampleLimit) {
-          tailBuffer = tailBuffer.subarray(tailBuffer.length - sampleLimit);
+        if (needsTail) {
+          tailChunks.push(chunk);
+          tailBytes += chunk.byteLength;
+          while (tailBytes - tailChunks[0].byteLength >= sampleLimit) {
+            tailBytes -= tailChunks.shift()!.byteLength;
+          }
         }
       }
     }
@@ -603,10 +612,19 @@ export async function saveUploadedMedia(
   await fileHandle.close();
 
   const headBuffer = Buffer.concat(headChunks);
-  const detectedDims =
+  let detectedDims =
     format.mimeType === 'video/mp4'
-      ? parseMp4Dimensions(headBuffer) ?? parseMp4Dimensions(tailBuffer)
+      ? parseMp4Dimensions(headBuffer)
       : parseWebmDimensions(headBuffer);
+
+  if (!detectedDims && needsTail && tailChunks.length > 0) {
+    const combinedTail = Buffer.concat(tailChunks);
+    const tailSlice =
+      combinedTail.length > sampleLimit
+        ? combinedTail.subarray(combinedTail.length - sampleLimit)
+        : combinedTail;
+    detectedDims = parseMp4Dimensions(tailSlice);
+  }
 
   const width =
     detectedDims?.width ??

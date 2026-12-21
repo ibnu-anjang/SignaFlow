@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cd "$(dirname "$0")"
+cd "$(dirname "$0")/../.."
 
 if [[ ! -f ".env" && -f ".env.example" ]]; then
   cp .env.example .env
@@ -31,7 +31,7 @@ for arg in "$@"; do
       ;;
     *)
       echo "Opsi tidak dikenal: $arg"
-      echo "Penggunaan: ./start.sh [--build] [--no-open]"
+      echo "Penggunaan: ./scripts/linux/start.sh [--build] [--no-open]"
       exit 1
       ;;
   esac
@@ -82,8 +82,8 @@ echo ""
 echo "SignaFlow aktif dan sehat!"
 echo "  Dashboard CMS   : ${APP_URL}/dashboard"
 echo "  Layar TV Kiosk  : ${KIOSK_URL}"
-echo "  Matikan Server  : ./stop.sh"
-echo "  Menu Kontrol    : ./scripts/menu.sh"
+echo "  Matikan Server  : ./scripts/linux/stop.sh"
+echo "  Menu Kontrol    : ./SignaFlow.sh"
 echo ""
 
 if command -v notify-send >/dev/null 2>&1; then

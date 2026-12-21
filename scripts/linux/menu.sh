@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+REPO_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 cd "$REPO_DIR"
 
 APP_URL="https://localhost"
@@ -40,14 +40,14 @@ open_url() {
 case "${1:-}" in
   --open-kiosk)
     if ! is_running; then
-      ./start.sh --no-open
+      ./scripts/linux/start.sh --no-open
     fi
     open_url "${APP_URL}/kiosk"
     exit 0
     ;;
   --stop)
     if is_running; then
-      ./stop.sh
+      ./scripts/linux/stop.sh
     else
       notify_user "SignaFlow Sudah Mati" "Tidak ada container yang berjalan."
     fi
@@ -74,7 +74,7 @@ if ! is_running; then
   echo "Status saat ini : MATI (Belum berjalan)"
   echo "Otomatis menyalakan SignaFlow sekarang..."
   echo ""
-  ./start.sh
+  ./scripts/linux/start.sh
   echo ""
   echo "Pilih langkah selanjutnya:"
   echo "  [M] Masuk ke Menu Kontrol (Buka Kiosk / Stop / Update)"
@@ -115,19 +115,19 @@ while true; do
   case "$ans" in
     1)
       if ! is_running; then
-        ./start.sh
+        ./scripts/linux/start.sh
       else
         open_url "${APP_URL}/dashboard"
       fi
       ;;
     2)
       if ! is_running; then
-        ./start.sh --no-open
+        ./scripts/linux/start.sh --no-open
       fi
       open_url "${APP_URL}/kiosk"
       ;;
     3)
-      ./stop.sh
+      ./scripts/linux/stop.sh
       echo ""
       read -r -p "  Tekan Enter untuk kembali ke menu..."
       ;;
@@ -135,13 +135,13 @@ while true; do
       if is_running; then
         echo "  Server sudah AKTIF di ${APP_URL}/dashboard (tidak membuka browser baru)."
       else
-        ./start.sh
+        ./scripts/linux/start.sh
       fi
       echo ""
       read -r -p "  Tekan Enter untuk kembali ke menu..."
       ;;
     5)
-      ./scripts/update.sh
+      ./scripts/linux/update.sh
       echo ""
       read -r -p "  Tekan Enter untuk kembali ke menu..."
       ;;

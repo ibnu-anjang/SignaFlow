@@ -46,20 +46,27 @@ Seluruh dokumen teknis sudah dirapikan dengan bahasa yang santai, jelas, dan tet
 SignaFlow sudah dilengkapi launcher terpadu untuk **Windows** dan **Linux Desktop / Terminal**:
 
 ### Windows (Klik Ganda)
-- **`SignaFlow.bat`** — Launcher GUI pintar (otomatis membangun `SignaFlowLauncher.exe` berikon resmi SignaFlow; menyalakan server otomatis saat mati, menampilkan status live Docker, tombol Dashboard CMS, Layar Kiosk, Start/Stop, dan Update). Gunakan `--cli` untuk mode terminal.
-- **`scripts\install-desktop.bat`** — Pasang shortcut **`SignaFlow.lnk`** berikon resmi di **Desktop & Start Menu Windows** (sekali klik).
-- **`start.bat`** / **`stop.bat`** / **`scripts\update.bat`** — Shortcut langsung untuk menyalakan, mematikan aman (volume DB & media tetap terjaga), dan update + rebuild dari Git dengan notifikasi Windows.
+- **`SignaFlow.bat`** — Launcher GUI pintar di root repo (otomatis membangun `SignaFlowLauncher.exe` berikon resmi SignaFlow; menyalakan server otomatis saat mati, menampilkan status live Docker, tombol Dashboard CMS, Layar Kiosk, Start/Stop, dan Update). Gunakan `--cli` untuk mode terminal.
+- **`scripts\windows\install-desktop.bat`** — Pasang shortcut **`SignaFlow.lnk`** berikon resmi di **Desktop & Start Menu Windows**.
+- Folder **`scripts\windows\`** berisi seluruh script utilitas Windows (`start.bat`, `stop.bat`, `update.bat`).
 
 ### Linux Desktop & Terminal
 ```bash
-./scripts/install-desktop.sh  # Pasang shortcut klik ganda di Desktop & App Launcher
-./scripts/menu.sh             # Menu interaktif status, CMS, Kiosk, Start/Stop, & Update
-./start.sh                    # Nyalakan container & tunggu healthcheck (bisa --build / --no-open)
-./stop.sh                     # Matikan container dengan aman
-./scripts/update.sh           # Pull Git + rebuild Docker + prune image lama
+./SignaFlow.sh                     # Launcher pintar (auto-start, status, menu CMS/Kiosk/Stop/Update)
+./scripts/linux/install-desktop.sh # Pasang shortcut klik ganda di Desktop & App Launcher
+./scripts/linux/start.sh           # Nyalakan container & tunggu healthcheck (--build / --no-open)
+./scripts/linux/stop.sh            # Matikan container dengan aman
+./scripts/linux/update.sh          # Pull Git + rebuild Docker + prune image lama
 ```
 
 Shortcut **`Makefile`** yang tersedia: `make start`, `make build-start`, `make stop`, `make update`, `make desktop`, `make menu`, `make backup`, `make logs`, `make status`, `make health`, `make check`.
+
+```text
+scripts/
+├── windows/    # Script Windows (install-desktop.bat, start.bat, stop.bat, update.bat, SignaFlowLauncher.cs)
+├── linux/      # Script Linux (install-desktop.sh, launch-desktop.sh, menu.sh, start.sh, stop.sh, update.sh)
+└── db/         # Utilitas DB & media (backup.sh, restore.sh, cleanup-logs.ts, dev-env.mjs, wait-for-db.mjs)
+```
 
 ---
 

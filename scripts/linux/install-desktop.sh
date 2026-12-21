@@ -1,15 +1,15 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
+REPO_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
 APP_DIR="${HOME}/.local/share/applications"
 ICON_DIR="${HOME}/.local/share/icons/hicolor/256x256/apps"
 DESKTOP_DIR="${HOME}/Desktop"
 ICON_PATH="${REPO_DIR}/public/signaflow-app-icon.png"
-MENU_SCRIPT="${REPO_DIR}/scripts/menu.sh"
-LAUNCH_SCRIPT="${REPO_DIR}/scripts/launch-desktop.sh"
+MENU_SCRIPT="${REPO_DIR}/scripts/linux/menu.sh"
+LAUNCH_SCRIPT="${REPO_DIR}/scripts/linux/launch-desktop.sh"
 
-chmod +x "${REPO_DIR}/start.sh" "${REPO_DIR}/stop.sh" "${REPO_DIR}/scripts/"*.sh
+chmod +x "${REPO_DIR}/SignaFlow.sh" "${REPO_DIR}/scripts/linux/"*.sh "${REPO_DIR}/scripts/db/"*.sh
 
 mkdir -p "$APP_DIR" "$ICON_DIR"
 cp "$ICON_PATH" "${ICON_DIR}/signaflow.png"

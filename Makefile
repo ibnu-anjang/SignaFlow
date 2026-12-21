@@ -1,25 +1,25 @@
 .PHONY: start build-start stop update backup dev-start dev-stop desktop menu logs status stats health check
 
 start:
-	./start.sh
+	./scripts/linux/start.sh
 
 build-start:
-	./start.sh --build
+	./scripts/linux/start.sh --build
 
 stop:
-	./stop.sh
+	./scripts/linux/stop.sh
 
 update:
-	./scripts/update.sh
+	./scripts/linux/update.sh
 
 backup:
-	./scripts/backup.sh
+	./scripts/db/backup.sh
 
 desktop:
-	./scripts/install-desktop.sh
+	./scripts/linux/install-desktop.sh
 
 menu:
-	./scripts/menu.sh
+	./scripts/linux/menu.sh
 
 dev-start:
 	npm run start:dev

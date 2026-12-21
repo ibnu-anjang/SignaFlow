@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions
 
-cd /d "%~dp0"
+cd /d "%~dp0\..\.."
 title SignaFlow - Launcher
 
 if not exist ".env" (
@@ -94,7 +94,7 @@ echo ===================================================
 echo   SignaFlow aktif dan sehat!
 echo   Dashboard CMS  : %APP_URL%/dashboard
 echo   Layar TV Kiosk : %KIOSK_URL%
-echo   Matikan App    : klik ganda stop.bat
+echo   Matikan App    : klik ganda scripts\windows\stop.bat
 echo   GUI Kontrol    : klik ganda SignaFlow.bat
 echo ===================================================
 echo.

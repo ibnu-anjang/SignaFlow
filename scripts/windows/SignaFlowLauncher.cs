@@ -269,14 +269,14 @@ namespace SignaFlowLauncher
             {
                 string detail;
                 if (IsServerRunning(out detail)) OpenBrowser(this.cmsUrl);
-                else RunCommandAsync("Nyalakan Server", "call start.bat --no-open --bg", this.cmsUrl);
+                else RunCommandAsync("Nyalakan Server", "call scripts\\windows\\start.bat --no-open --bg", this.cmsUrl);
             };
 
             btnKiosk.Click += delegate(object s, EventArgs e)
             {
                 string detail;
                 if (IsServerRunning(out detail)) OpenBrowser(this.kioskUrl);
-                else RunCommandAsync("Nyalakan Server", "call start.bat --no-open --bg", this.kioskUrl);
+                else RunCommandAsync("Nyalakan Server", "call scripts\\windows\\start.bat --no-open --bg", this.kioskUrl);
             };
 
             btnStart.Click += delegate(object s, EventArgs e)
@@ -289,7 +289,7 @@ namespace SignaFlowLauncher
                 }
                 else
                 {
-                    RunCommandAsync("Nyalakan Server", "call start.bat --no-open --bg", this.cmsUrl);
+                    RunCommandAsync("Nyalakan Server", "call scripts\\windows\\start.bat --no-open --bg", this.cmsUrl);
                 }
             };
 
@@ -303,13 +303,13 @@ namespace SignaFlowLauncher
                 }
                 else
                 {
-                    RunCommandAsync("Matikan Server", "call stop.bat --no-pause", null);
+                    RunCommandAsync("Matikan Server", "call scripts\\windows\\stop.bat --no-pause", null);
                 }
             };
 
             btnUpdate.Click += delegate(object s, EventArgs e)
             {
-                RunCommandAsync("Update & Rebuild", "call scripts\\update.bat --no-pause", null);
+                RunCommandAsync("Update & Rebuild", "call scripts\\windows\\update.bat --no-pause", null);
             };
 
             btnClose.Click += delegate(object s, EventArgs e)
@@ -323,7 +323,7 @@ namespace SignaFlowLauncher
                 bool running = RefreshStatus(out detail);
                 if (!running)
                 {
-                    RunCommandAsync("Auto-Start SignaFlow", "call start.bat --no-open --bg", this.cmsUrl);
+                    RunCommandAsync("Auto-Start SignaFlow", "call scripts\\windows\\start.bat --no-open --bg", this.cmsUrl);
                 }
             };
         }

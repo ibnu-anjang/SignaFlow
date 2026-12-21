@@ -25,8 +25,9 @@ next-env.d.ts
 README.md
 CONTRIBUTING.md
 Makefile
-start.sh
-stop.sh
+SignaFlow.sh
+scripts/windows
+scripts/linux
 *.bat
 *.ps1
 *.vbs

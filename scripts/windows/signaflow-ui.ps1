@@ -4,7 +4,7 @@ Add-Type -AssemblyName WindowsBase
 
 $ErrorActionPreference = 'Stop'
 
-$repoDir = Split-Path -Parent $PSScriptRoot
+$repoDir = Split-Path -Parent (Split-Path -Parent $PSScriptRoot)
 Set-Location $repoDir
 
 $appBase = 'https://localhost'
@@ -292,7 +292,7 @@ $btnOpenCms.Add_Click({
   if ($st.Running) {
     Start-Process $cmsUrl
   } else {
-    Start-BgCommand 'Nyalakan Server' 'call start.bat --no-open --bg' $cmsUrl
+    Start-BgCommand 'Nyalakan Server' 'call scripts\windows\start.bat --no-open --bg' $cmsUrl
   }
 })
 
@@ -301,7 +301,7 @@ $btnOpenKiosk.Add_Click({
   if ($st.Running) {
     Start-Process $kioskUrl
   } else {
-    Start-BgCommand 'Nyalakan Server' 'call start.bat --no-open --bg' $kioskUrl
+    Start-BgCommand 'Nyalakan Server' 'call scripts\windows\start.bat --no-open --bg' $kioskUrl
   }
 })
 
@@ -311,7 +311,7 @@ $btnStart.Add_Click({
     Refresh-StatusUi | Out-Null
     $logBox.Text = "Server sudah AKTIF ($($st.Detail)) di $cmsUrl - tidak membuka tab browser baru."
   } else {
-    Start-BgCommand 'Nyalakan Server' 'call start.bat --no-open --bg' $cmsUrl
+    Start-BgCommand 'Nyalakan Server' 'call scripts\windows\start.bat --no-open --bg' $cmsUrl
   }
 })
 
@@ -321,12 +321,12 @@ $btnStop.Add_Click({
     Refresh-StatusUi | Out-Null
     $logBox.Text = 'Server sudah dalam keadaan MATI.'
   } else {
-    Start-BgCommand 'Matikan Server' 'call stop.bat --no-pause'
+    Start-BgCommand 'Matikan Server' 'call scripts\windows\stop.bat --no-pause'
   }
 })
 
 $btnUpdate.Add_Click({
-  Start-BgCommand 'Update & Rebuild' 'call scripts\update.bat --no-pause'
+  Start-BgCommand 'Update & Rebuild' 'call scripts\windows\update.bat --no-pause'
 })
 
 $btnClose.Add_Click({
@@ -336,7 +336,7 @@ $btnClose.Add_Click({
 $window.Add_ContentRendered({
   $st = Refresh-StatusUi
   if (-not $st.Running) {
-    Start-BgCommand 'Auto-Start SignaFlow' 'call start.bat --no-open --bg' $cmsUrl
+    Start-BgCommand 'Auto-Start SignaFlow' 'call scripts\windows\start.bat --no-open --bg' $cmsUrl
   }
 })
 

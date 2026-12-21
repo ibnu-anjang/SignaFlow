@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-cd "$(dirname "$0")/.."
+cd "$(dirname "$0")/../.."
 REPO_DIR="$(pwd)"
 ICON_PATH="${REPO_DIR}/public/signaflow-app-icon.png"
 
@@ -39,11 +39,11 @@ if [[ "$BEFORE_REV" != "$AFTER_REV" && "$BEFORE_REV" != "unknown" ]]; then
   echo ""
 fi
 
-chmod +x start.sh stop.sh scripts/*.sh 2>/dev/null || true
+chmod +x SignaFlow.sh scripts/linux/*.sh scripts/db/*.sh 2>/dev/null || true
 
 if [[ -f "${HOME}/.local/share/applications/signaflow.desktop" || -f "${HOME}/Desktop/SignaFlow.desktop" ]]; then
   echo ">> Menyinkronkan shortcut Desktop..."
-  ./scripts/install-desktop.sh >/dev/null
+  ./scripts/linux/install-desktop.sh >/dev/null
 fi
 
 echo ">> Rebuild, sinkron skema DB, dan restart container SignaFlow..."

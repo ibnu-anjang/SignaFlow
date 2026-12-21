@@ -2,11 +2,11 @@
 set -euo pipefail
 
 if [ $# -lt 1 ]; then
-  echo "Pemakaian: bash scripts/restore.sh backups/signaflow-backup-YYYYMMDD-HHMMSS.tar.gz"
+  echo "Pemakaian: bash scripts/db/restore.sh backups/signaflow-backup-YYYYMMDD-HHMMSS.tar.gz"
   exit 1
 fi
 
-ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+ROOT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
 ARCHIVE="$1"
 if [ ! -f "$ARCHIVE" ]; then
   echo "File backup tidak ditemukan: $ARCHIVE"
@@ -24,7 +24,7 @@ DB_NAME="${POSTGRES_DB:-signaflow_db}"
 
 echo "[1/3] Memastikan database menyala..."
 docker compose up -d db
-node scripts/wait-for-db.mjs
+node scripts/db/wait-for-db.mjs
 
 echo "[2/3] Restore database ($DB_NAME)..."
 docker compose exec -T db psql -U "$DB_USER" -d "$DB_NAME" < "$TMP_DIR/database.sql"

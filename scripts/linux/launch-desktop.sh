@@ -1,8 +1,8 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
-MENU_SCRIPT="${REPO_DIR}/scripts/menu.sh"
+REPO_DIR="$(cd "$(dirname "$0")/../.." && pwd)"
+MENU_SCRIPT="${REPO_DIR}/scripts/linux/menu.sh"
 
 # Gunakan --class signaflow agar ikon & window tampil rapi sesuai branding SignaFlow
 if command -v kitty >/dev/null 2>&1; then

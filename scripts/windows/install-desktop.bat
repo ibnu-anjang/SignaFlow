@@ -1,12 +1,12 @@
 @echo off
 setlocal EnableExtensions
 
-cd /d "%~dp0\.."
+cd /d "%~dp0\..\.."
 set "REPO_DIR=%CD%"
-set "CS_PATH=%REPO_DIR%\scripts\SignaFlowLauncher.cs"
+set "CS_PATH=%REPO_DIR%\scripts\windows\SignaFlowLauncher.cs"
 set "EXE_PATH=%REPO_DIR%\SignaFlowLauncher.exe"
 set "EXE_NEW=%REPO_DIR%\SignaFlowLauncher.new.exe"
-set "VBS_SCRIPT=%REPO_DIR%\scripts\launch-ui.vbs"
+set "VBS_SCRIPT=%REPO_DIR%\scripts\windows\launch-ui.vbs"
 set "ICON_PATH=%REPO_DIR%\public\signaflow-logo.ico"
 
 set "SILENT=0"

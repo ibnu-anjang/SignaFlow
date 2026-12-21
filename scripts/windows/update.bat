@@ -1,7 +1,7 @@
 @echo off
 setlocal EnableExtensions
 
-cd /d "%~dp0\.."
+cd /d "%~dp0\..\.."
 set "REPO_DIR=%CD%"
 set "ICON_PATH=%REPO_DIR%\public\signaflow-logo.ico"
 title SignaFlow - Update Server

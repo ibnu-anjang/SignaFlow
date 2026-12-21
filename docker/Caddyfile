@@ -7,6 +7,8 @@ https:// {
 		on_demand
 	}
 
+	encode zstd gzip
+
 	handle_path /media/* {
 		root * /srv/media
 		file_server

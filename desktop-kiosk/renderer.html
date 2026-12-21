@@ -77,26 +77,66 @@
     }
     .zone-empty { color: #64748b; font-size: 14px; text-align: center; padding: 16px; }
 
-    /* GREEN SPEED BAR */
+    /* UNIFIED BOTTOM BAR (Green Speed + Running Text + Live Clock) */
     .gs-bar {
-      position: absolute;
-      left: 20px;
-      right: 20px;
-      bottom: 20px;
+      position: fixed;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 64px;
       z-index: 20;
-      background: rgba(6, 78, 59, 0.92);
-      border: 1px solid #17c666;
-      border-radius: 12px;
-      padding: 14px 20px;
+      background: rgba(2, 6, 23, 0.92);
+      border-top: 1px solid rgba(100, 116, 139, 0.55);
       display: flex;
-      justify-content: space-between;
       align-items: center;
-      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.45);
+      box-shadow: 0 -8px 24px rgba(0, 0, 0, 0.45);
     }
-    .gs-title { font-size: 12px; color: #a7f3d0; text-transform: uppercase; letter-spacing: 0.05em; }
-    .gs-notes { font-size: 14px; color: #e2e8f0; margin-top: 2px; }
-    .gs-speed { font-size: 28px; font-weight: 800; color: #6ee7b7; text-align: right; }
-    .gs-time { font-size: 11px; color: #cbd5e1; text-align: right; }
+    .gs-slot {
+      height: 100%;
+      padding: 0 18px;
+      background: rgba(6, 78, 59, 0.95);
+      border-right: 1px solid rgba(23, 198, 102, 0.5);
+      display: flex;
+      align-items: center;
+      gap: 14px;
+      flex-shrink: 0;
+    }
+    .gs-title { font-size: 10px; font-weight: 700; color: #a7f3d0; text-transform: uppercase; letter-spacing: 0.05em; }
+    .gs-notes { font-size: 11px; color: #e2e8f0; margin-top: 2px; max-width: 220px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .gs-speed { font-size: 20px; font-weight: 800; color: #6ee7b7; text-align: right; line-height: 1; }
+    .gs-time { font-size: 10px; color: #cbd5e1; text-align: right; margin-top: 3px; }
+    .ticker-slot {
+      flex: 1;
+      min-width: 0;
+      overflow: hidden;
+      padding: 0 16px;
+    }
+    @keyframes sf-marquee {
+      0% { transform: translateX(100%); }
+      100% { transform: translateX(-100%); }
+    }
+    .ticker-track {
+      display: inline-block;
+      white-space: nowrap;
+      padding-left: 100%;
+      font-size: 16px;
+      font-weight: 600;
+      color: #f8fafc;
+      animation: sf-marquee 22s linear infinite;
+    }
+    .clock-slot {
+      height: 100%;
+      padding: 0 18px;
+      background: rgba(15, 23, 42, 0.96);
+      border-left: 1px solid rgba(100, 116, 139, 0.5);
+      display: flex;
+      flex-direction: column;
+      align-items: flex-end;
+      justify-content: center;
+      flex-shrink: 0;
+    }
+    .clock-time { font-family: monospace; font-size: 20px; font-weight: 800; color: #ffffff; line-height: 1; }
+    .clock-date { font-size: 10px; color: #cbd5e1; margin-top: 4px; }
 
     /* STATUS PILL */
     .status-pill {
@@ -210,13 +250,22 @@
   </div>
 
   <div id="gs-bar" class="gs-bar hidden">
-    <div>
-      <div id="gs-title" class="gs-title">Green Speed</div>
-      <div id="gs-notes" class="gs-notes"></div>
+    <div id="gs-slot" class="gs-slot hidden">
+      <div>
+        <div id="gs-title" class="gs-title">Green Speed</div>
+        <div id="gs-notes" class="gs-notes"></div>
+      </div>
+      <div>
+        <div id="gs-speed" class="gs-speed"></div>
+        <div id="gs-time" class="gs-time"></div>
+      </div>
     </div>
-    <div>
-      <div id="gs-speed" class="gs-speed"></div>
-      <div id="gs-time" class="gs-time"></div>
+    <div class="ticker-slot">
+      <div id="ticker-track" class="ticker-track hidden"></div>
+    </div>
+    <div id="clock-slot" class="clock-slot hidden">
+      <div id="clock-time" class="clock-time">--:--</div>
+      <div id="clock-date" class="clock-date">---</div>
     </div>
   </div>
 
@@ -358,7 +407,7 @@
       const item = playlist.items[idx % playlist.items.length];
       const asset = item.mediaAsset;
       const src = resolveAssetUrl(asset);
-      const fit = asset.fitMode === 'CONTAIN' ? 'contain' : 'cover';
+      const fit = asset.fitMode === 'FILL' ? 'fill' : asset.fitMode === 'CONTAIN' ? 'contain' : 'cover';
 
       container.innerHTML = '';
       if (asset.type === 'IMAGE') {
@@ -433,18 +482,31 @@
 
       for (const slot of layout.zones) {
         const key = slot.id || slot.code;
-        const match = (manifest.schedules || [])
+        const matches = (manifest.schedules || [])
           .filter((s) => (s.zoneId === slot.id || s.zone === slot.code) && isActiveNow(s))
-          .sort((a, b) => b.priority - a.priority)[0];
-        const playlist =
-          match?.playlist ||
-          (layout.zones.length === 1 || slot.code === 'FULL' ? manifest.fallbackPlaylist : null);
+          .sort((a, b) => (a.queueOrder ?? 1) - (b.queueOrder ?? 1) || b.priority - a.priority);
 
-        // Sertakan status lokal file agar ketika download selesai, langsung beralih ke file:// lokal
+        let playlist = null;
+        let queueKey = 'EMPTY';
+        if (matches.length === 1) {
+          playlist = matches[0].playlist;
+          queueKey = `${playlist.id}:v${playlist.version}`;
+        } else if (matches.length > 1) {
+          playlist = {
+            ...matches[0].playlist,
+            items: matches.flatMap((m) => m.playlist.items || []),
+          };
+          queueKey = matches.map((m) => `${m.id}:${m.playlist.id}:v${m.playlist.version}`).join('|');
+        } else if (layout.zones.length === 1 || slot.code === 'FULL') {
+          playlist = manifest.fallbackPlaylist;
+          if (playlist) queueKey = `FB:${playlist.id}:v${playlist.version}`;
+        }
+
+        // Sertakan status lokal file & fitMode agar ketika download/edit selesai, langsung diperbarui
         const assetSig = (playlist?.items || [])
-          .map((it) => `${it.mediaAsset.id}:${currentState?.localUrls?.[it.mediaAsset.id] ? 'L' : 'R'}`)
+          .map((it) => `${it.mediaAsset.id}:${it.mediaAsset.fitMode}:${currentState?.localUrls?.[it.mediaAsset.id] ? 'L' : 'R'}`)
           .join(',');
-        const nextSig = playlist ? `${playlist.id}:v${playlist.version}:${assetSig}` : 'EMPTY';
+        const nextSig = playlist ? `${queueKey}:${assetSig}` : 'EMPTY';
 
         if (zoneActiveSig[key] !== nextSig) {
           zoneActiveSig[key] = nextSig;
@@ -453,18 +515,44 @@
       }
 
       const gsBar = document.getElementById('gs-bar');
+      const gsSlot = document.getElementById('gs-slot');
+      const tickerTrack = document.getElementById('ticker-track');
+      const clockSlot = document.getElementById('clock-slot');
+
       const activeGs = (manifest.greenSpeeds || [])
         .filter(isActiveNow)
-        .sort((a, b) => b.priority - a.priority)[0];
-      if (!activeGs) {
+        .sort((a, b) => (a.queueOrder ?? 1) - (b.queueOrder ?? 1) || b.priority - a.priority)[0];
+      const ticker = manifest.ticker || { enabled: false, text: null, showClock: false };
+      const hasTicker = Boolean(ticker.enabled && ticker.text);
+      const showClock = Boolean(ticker.showClock);
+
+      if (!activeGs && !hasTicker && !showClock) {
         gsBar.classList.add('hidden');
       } else {
-        document.getElementById('gs-title').textContent = activeGs.title;
-        document.getElementById('gs-notes').textContent = activeGs.notes || '';
-        document.getElementById('gs-speed').textContent = activeGs.speedText;
-        document.getElementById('gs-time').textContent =
-          'Diukur ' + new Date(activeGs.measuredAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
         gsBar.classList.remove('hidden');
+        if (activeGs) {
+          document.getElementById('gs-title').textContent = activeGs.title;
+          document.getElementById('gs-notes').textContent = activeGs.notes || '';
+          document.getElementById('gs-speed').textContent = activeGs.speedText;
+          document.getElementById('gs-time').textContent =
+            new Date(activeGs.measuredAt).toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' });
+          gsSlot.classList.remove('hidden');
+        } else {
+          gsSlot.classList.add('hidden');
+        }
+
+        if (hasTicker) {
+          if (tickerTrack.textContent !== ticker.text) tickerTrack.textContent = ticker.text;
+          tickerTrack.classList.remove('hidden');
+        } else {
+          tickerTrack.classList.add('hidden');
+        }
+
+        if (showClock) {
+          clockSlot.classList.remove('hidden');
+        } else {
+          clockSlot.classList.add('hidden');
+        }
       }
     }
 
@@ -563,6 +651,17 @@
 
     window.kioskApi.onStateUpdate(applyState);
     window.kioskApi.getState().then(applyState);
+
+    // Jam live offline-safe tiap 1 detik
+    function updateLiveClock() {
+      const now = new Date(Date.now() + (currentState?.clockOffsetMs || 0));
+      const tEl = document.getElementById('clock-time');
+      const dEl = document.getElementById('clock-date');
+      if (tEl) tEl.textContent = now.toLocaleTimeString('id-ID', { hour: '2-digit', minute: '2-digit' }) + ' WIB';
+      if (dEl) dEl.textContent = now.toLocaleDateString('id-ID', { weekday: 'short', day: '2-digit', month: 'short' });
+    }
+    updateLiveClock();
+    setInterval(updateLiveClock, 1000);
 
     // Evaluasi jadwal tiap 15 detik secara diferensial (aman, tidak memotong video yang sedang diputar!)
     setInterval(() => {

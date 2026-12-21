@@ -6,9 +6,10 @@ RUN npm ci
 FROM node:20-alpine AS builder
 WORKDIR /app
 COPY --from=deps /app/node_modules ./node_modules
-COPY . .
+COPY prisma ./prisma
 ENV NEXT_TELEMETRY_DISABLED=1
 RUN npx prisma generate
+COPY . .
 RUN npm run build
 
 FROM node:20-alpine AS runner

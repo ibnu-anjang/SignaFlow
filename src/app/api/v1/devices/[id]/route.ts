@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { recordActivityLog } from '@/server/activity-log';
 import { requireAdminSession } from '@/server/auth-guard';
 import { apiError, apiOk } from '@/server/http';
 import { resolveLayoutByIdOrCode } from '@/server/layout-presets';
@@ -30,7 +31,7 @@ export async function PATCH(
     return apiError('DEVICE_NOT_FOUND', 'Perangkat Kiosk tidak ditemukan.', 404);
   }
 
-  const { name, location, layoutId, layoutMode, fallbackPlaylistId } = parsed.data;
+  const { name, location, layoutId, layoutMode, fallbackPlaylistId, tickerText, tickerEnabled, showClock } = parsed.data;
 
   let nextLayoutId: string | undefined;
   if (layoutId !== undefined || layoutMode !== undefined) {
@@ -58,6 +59,9 @@ export async function PATCH(
       ...(location !== undefined ? { location } : {}),
       ...(nextLayoutId !== undefined ? { layoutId: nextLayoutId } : {}),
       ...(fallbackPlaylistId !== undefined ? { fallbackPlaylistId } : {}),
+      ...(tickerText !== undefined ? { tickerText } : {}),
+      ...(tickerEnabled !== undefined ? { tickerEnabled } : {}),
+      ...(showClock !== undefined ? { showClock } : {}),
     },
     include: {
       layout: { select: { id: true, code: true, name: true, canvasWidth: true, canvasHeight: true } },
@@ -67,9 +71,24 @@ export async function PATCH(
     },
   });
 
-  if (nextLayoutId !== undefined || fallbackPlaylistId !== undefined) {
+  if (
+    nextLayoutId !== undefined ||
+    fallbackPlaylistId !== undefined ||
+    tickerText !== undefined ||
+    tickerEnabled !== undefined ||
+    showClock !== undefined
+  ) {
     await notifyManifestUpdated(updated.id);
   }
+
+  await recordActivityLog({
+    deviceId: updated.id,
+    source: 'CMS',
+    actorEmail: auth.user.email,
+    level: 'INFO',
+    eventType: 'DEVICE_UPDATE',
+    message: `${auth.user.role} (${auth.user.email}) memperbarui pengaturan TV "${updated.name}" (layout: ${updated.layout?.name ?? '-'}).`,
+  });
 
   return apiOk({
     device: mapDeviceSummary(updated),
@@ -97,6 +116,14 @@ export async function DELETE(
     type: 'REMOTE_COMMAND',
     command: 'UNPAIR_DEVICE',
     issuedAtMs: Date.now(),
+  });
+
+  await recordActivityLog({
+    source: 'CMS',
+    actorEmail: auth.user.email,
+    level: 'WARN',
+    eventType: 'DEVICE_DELETE',
+    message: `${auth.user.role} (${auth.user.email}) menghapus perangkat TV "${existing.name}" dari sistem.`,
   });
 
   await prisma.device.delete({ where: { id } });

@@ -1,12 +1,13 @@
 import type { Prisma } from '@prisma/client';
 import { NextRequest } from 'next/server';
+import { recordActivityLog } from '@/server/activity-log';
 import { requireAdminSession } from '@/server/auth-guard';
 import { apiError, apiOk } from '@/server/http';
 import {
   LayoutGeometryError,
   validateLayoutZonesGeometry,
 } from '@/server/layout-geometry';
-import { ensureSystemLayouts } from '@/server/layout-presets';
+import { ensureSystemLayouts, SYSTEM_LAYOUT_PRESETS } from '@/server/layout-presets';
 import { mapScreenLayout } from '@/server/mappers';
 import { prisma } from '@/server/prisma';
 import { buildPaginationMeta, parseTableQuery } from '@/server/query-params';
@@ -31,8 +32,8 @@ export async function GET(request: NextRequest) {
   const auth = await requireAdminSession();
   if (!auth.ok) return auth.response;
 
-  const existingCount = await prisma.screenLayout.count();
-  if (existingCount === 0) {
+  const existingSystemCount = await prisma.screenLayout.count({ where: { isSystem: true } });
+  if (existingSystemCount < SYSTEM_LAYOUT_PRESETS.length) {
     await ensureSystemLayouts();
   }
 
@@ -117,6 +118,14 @@ export async function POST(request: Request) {
       },
     },
     include: layoutInclude,
+  });
+
+  await recordActivityLog({
+    source: 'CMS',
+    actorEmail: auth.user.email,
+    level: 'INFO',
+    eventType: 'LAYOUT_CREATE',
+    message: `${auth.user.role} (${auth.user.email}) membuat layout TV baru "${created.name}" (${created.canvasWidth}×${created.canvasHeight}, ${created.zones.length} zona).`,
   });
 
   return apiOk({ layout: mapScreenLayout(created) }, 201);

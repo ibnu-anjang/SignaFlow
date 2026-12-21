@@ -47,3 +47,19 @@ body {
 .dk-header-shadow {
   box-shadow: 0 1px 20px 0 rgba(69, 90, 100, 0.08);
 }
+
+@keyframes sf-marquee {
+  0% {
+    transform: translateX(100%);
+  }
+  100% {
+    transform: translateX(-100%);
+  }
+}
+
+.sf-marquee-track {
+  display: inline-block;
+  white-space: nowrap;
+  padding-left: 100%;
+  animation: sf-marquee 22s linear infinite;
+}

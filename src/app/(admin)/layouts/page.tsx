@@ -6,6 +6,8 @@ import {
   Columns2,
   Copy,
   Layers,
+  Maximize2,
+  Minimize2,
   Move,
   Pencil,
   Plus,
@@ -14,6 +16,7 @@ import {
   Save,
   Trash2,
   TriangleAlert,
+  Undo2,
   X,
 } from 'lucide-react';
 import { apiFetch, apiJson, ApiClientError } from '@/lib/api-client';
@@ -75,6 +78,22 @@ function buildStarterZones(preset: string, cw: number, ch: number): Omit<DraftZo
         { code: 'RIGHT_BOTTOM', label: 'Kanan Bawah', x: mainW, y: halfH, width: cw - mainW, height: ch - halfH },
       ];
     }
+    case 'HERO_TOP_2_BOTTOM': {
+      const topH = Math.floor((ch * 2) / 3);
+      return [
+        { code: 'MAIN_TOP', label: 'Utama Atas', x: 0, y: 0, width: cw, height: topH },
+        { code: 'BTM_LEFT', label: 'Bawah Kiri', x: 0, y: topH, width: halfW, height: ch - topH },
+        { code: 'BTM_RIGHT', label: 'Bawah Kanan', x: halfW, y: topH, width: cw - halfW, height: ch - topH },
+      ];
+    }
+    case 'HEADER_VIDEO_FOOTER': {
+      const barH = Math.max(80, Math.round(ch * 0.14));
+      return [
+        { code: 'HEADER', label: 'Header Atas', x: 0, y: 0, width: cw, height: barH },
+        { code: 'VIDEO_MAIN', label: 'Video Utama Tengah', x: 0, y: barH, width: cw, height: ch - barH * 2 },
+        { code: 'FOOTER', label: 'Footer Bawah', x: 0, y: ch - barH, width: cw, height: barH },
+      ];
+    }
     case 'THREE_ROWS':
       return [
         { code: 'ROW_1', label: 'Baris 1', x: 0, y: 0, width: cw, height: thirdH },
@@ -108,12 +127,16 @@ export default function LayoutsPage() {
   const [draftCanvasW, setDraftCanvasW] = useState(1920);
   const [draftCanvasH, setDraftCanvasH] = useState(1080);
   const [draftZones, setDraftZones] = useState<DraftZone[]>([]);
+  const [undoStack, setUndoStack] = useState<DraftZone[][]>([]);
+  const [showSafeArea, setShowSafeArea] = useState(true);
+  const [canvasFullscreen, setCanvasFullscreen] = useState(false);
   const [selectedZoneId, setSelectedZoneId] = useState<string | null>(null);
   const [dirty, setDirty] = useState(false);
   const [saving, setSaving] = useState(false);
   const [notice, setNotice] = useState<{ tone: 'success' | 'danger' | 'warning'; text: string } | null>(null);
   const stageWrapRef = useRef<HTMLDivElement | null>(null);
   const [availableStageW, setAvailableStageW] = useState(520);
+  const [availableStageH, setAvailableStageH] = useState(440);
 
   // Modal Buat Layout Baru
   const [createOpen, setCreateOpen] = useState(false);
@@ -148,17 +171,28 @@ export default function LayoutsPage() {
   const isReadOnly = Boolean(activeLayout?.isSystem) || !isAdmin;
 
   useEffect(() => {
-    const el = stageWrapRef.current;
-    if (!el) return;
-    const updateWidth = () => {
+    const updateSize = () => {
+      if (canvasFullscreen) {
+        setAvailableStageW(Math.max(260, Math.floor(window.innerWidth - 32)));
+        setAvailableStageH(Math.max(260, Math.floor(window.innerHeight - 210)));
+        return;
+      }
+      const el = stageWrapRef.current;
+      if (!el) return;
       const w = Math.max(240, Math.min(540, Math.floor(el.clientWidth - 24)));
       setAvailableStageW(w);
+      setAvailableStageH(w < 420 ? 260 : 440);
     };
-    updateWidth();
-    const ro = new ResizeObserver(updateWidth);
-    ro.observe(el);
-    return () => ro.disconnect();
-  }, []);
+    updateSize();
+    window.addEventListener('resize', updateSize);
+    const el = stageWrapRef.current;
+    const ro = el ? new ResizeObserver(updateSize) : null;
+    if (el && ro) ro.observe(el);
+    return () => {
+      window.removeEventListener('resize', updateSize);
+      ro?.disconnect();
+    };
+  }, [canvasFullscreen]);
 
   async function loadLayouts(selectId?: string) {
     try {
@@ -188,9 +222,57 @@ export default function LayoutsPage() {
       height: z.height,
     }));
     setDraftZones(mapped);
+    setUndoStack([]);
     setSelectedZoneId(mapped[0]?.localId || null);
     setDirty(false);
   }
+
+  function pushUndo(snapshot: DraftZone[]) {
+    setUndoStack((prev) => [...prev.slice(-19), snapshot.map((z) => ({ ...z }))]);
+  }
+
+  function handleUndo() {
+    setUndoStack((prev) => {
+      if (prev.length === 0) return prev;
+      const last = prev[prev.length - 1];
+      setDraftZones(last);
+      setDirty(true);
+      toast.info('Langkah terakhir dibatalkan (Undo).');
+      return prev.slice(0, -1);
+    });
+  }
+
+  async function selectLayoutSafe(lay: ScreenLayoutDTO) {
+    if (lay.id === selectedLayoutId) return;
+    if (dirty && !isReadOnly) {
+      const ok = await confirm({
+        title: 'Buang Perubahan Belum Disimpan?',
+        message: `Perubahan draft pada layout "${draftName}" belum disimpan. Tetap pindah ke "${lay.name}"?`,
+        confirmLabel: 'Ya, Pindah',
+        variant: 'warning',
+      });
+      if (!ok) return;
+    }
+    hydrateEditor(lay);
+  }
+
+  useEffect(() => {
+    function onKeyDown(e: KeyboardEvent) {
+      if (e.key === 'Escape' && canvasFullscreen) {
+        setCanvasFullscreen(false);
+        return;
+      }
+      if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z' && !isReadOnly) {
+        const tag = (e.target as HTMLElement | null)?.tagName;
+        if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+        e.preventDefault();
+        handleUndo();
+      }
+    }
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isReadOnly, canvasFullscreen]);
 
   useEffect(() => {
     loadLayouts();
@@ -211,17 +293,17 @@ export default function LayoutsPage() {
     return bad;
   }, [draftZones]);
 
-  // Display scale of the TV canvas (fluidly fits 1 phone viewport with zero scroll)
+  // Display scale of the TV canvas (fluidly fits 1 phone viewport with zero scroll, or full screen in fullscreen mode)
   const { stageW, stageH, scale } = useMemo(() => {
     const maxW = availableStageW;
-    const maxH = availableStageW < 420 ? 260 : 440;
+    const maxH = availableStageH;
     const s = Math.min(maxW / draftCanvasW, maxH / draftCanvasH);
     return {
       scale: s,
       stageW: Math.round(draftCanvasW * s),
       stageH: Math.round(draftCanvasH * s),
     };
-  }, [draftCanvasW, draftCanvasH, availableStageW]);
+  }, [draftCanvasW, draftCanvasH, availableStageW, availableStageH]);
 
   // Pointer move / up handlers for smooth drag, resize, & draw
   useEffect(() => {
@@ -524,7 +606,7 @@ export default function LayoutsPage() {
             value={selectedLayoutId}
             onChange={(e) => {
               const found = layouts.find((x) => x.id === e.target.value);
-              if (found) hydrateEditor(found);
+              if (found) void selectLayoutSafe(found);
             }}
           >
             {layouts.map((l) => (
@@ -533,6 +615,11 @@ export default function LayoutsPage() {
               </option>
             ))}
           </select>
+          {!isReadOnly && undoStack.length > 0 && (
+            <Button size="sm" title="Undo langkah terakhir" onClick={handleUndo}>
+              <Undo2 className="h-3.5 w-3.5" />
+            </Button>
+          )}
           {dirty && activeLayout && !isReadOnly && (
             <Button
               size="sm"
@@ -545,11 +632,23 @@ export default function LayoutsPage() {
               <RotateCcw className="h-3.5 w-3.5" />
             </Button>
           )}
+          {isReadOnly && isAdmin && (
+            <Button size="sm" variant="primary" onClick={handleDuplicateToCustom} disabled={saving} title="Duplikat untuk Diedit">
+              <Copy className="h-3.5 w-3.5" />
+            </Button>
+          )}
           {isAdmin && (
             <Button size="sm" variant="primary" onClick={() => setCreateOpen(true)} title="Buat Layout Baru">
               <Plus className="h-3.5 w-3.5" />
             </Button>
           )}
+          <Button
+            size="sm"
+            onClick={() => setCanvasFullscreen((v) => !v)}
+            title={canvasFullscreen ? 'Keluar Layar Penuh' : 'Layar Penuh Kanvas'}
+          >
+            {canvasFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+          </Button>
           {!isReadOnly && (
             <Button
               size="sm"
@@ -576,7 +675,7 @@ export default function LayoutsPage() {
               return (
                 <div
                   key={l.id}
-                  onClick={() => hydrateEditor(l)}
+                  onClick={() => void selectLayoutSafe(l)}
                   className={`px-4 py-3 cursor-pointer transition flex items-center gap-3 ${
                     active ? 'bg-[#f0effd] border-l-4 border-[#7267ef]' : 'hover:bg-[#f8f9fc] border-l-4 border-transparent'
                   }`}
@@ -617,8 +716,14 @@ export default function LayoutsPage() {
         </Card>
 
         {/* CENTER: Interactive Visual TV Canvas */}
-        <Card className="xl:col-span-6 overflow-hidden">
-          <div className="border-b border-[#edf0f5] px-5 py-3.5 flex flex-wrap items-center justify-between gap-2">
+        <Card
+          className={
+            canvasFullscreen
+              ? 'fixed inset-0 z-[85] bg-white flex flex-col rounded-none overflow-hidden'
+              : 'xl:col-span-6 overflow-hidden'
+          }
+        >
+          <div className="border-b border-[#edf0f5] px-4 sm:px-5 py-3 flex flex-wrap items-center justify-between gap-2 shrink-0">
             <div>
               <div className="flex items-center gap-2">
                 <h2 className="text-[15px] font-bold text-[#1c232f]">{draftName || 'Pilih Layout'}</h2>
@@ -629,7 +734,7 @@ export default function LayoutsPage() {
               </div>
             </div>
 
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-1.5 sm:gap-2">
               {overlappingIds.size > 0 ? (
                 <Badge tone="danger">
                   <TriangleAlert className="h-3 w-3 mr-1" />
@@ -642,6 +747,16 @@ export default function LayoutsPage() {
                 </Badge>
               )}
 
+              <Button
+                size="sm"
+                variant={canvasFullscreen ? 'primary' : 'default'}
+                onClick={() => setCanvasFullscreen((v) => !v)}
+                title={canvasFullscreen ? 'Keluar Layar Penuh (Esc)' : 'Buka Kanvas Layar Penuh'}
+              >
+                {canvasFullscreen ? <Minimize2 className="h-3.5 w-3.5" /> : <Maximize2 className="h-3.5 w-3.5" />}
+                <span className="hidden sm:inline">{canvasFullscreen ? 'Keluar Fullscreen' : 'Layar Penuh'}</span>
+              </Button>
+
               {isReadOnly ? (
                 isAdmin && (
                   <Button size="sm" variant="primary" onClick={handleDuplicateToCustom} disabled={saving}>
@@ -651,6 +766,10 @@ export default function LayoutsPage() {
                 )
               ) : (
                 <div className="flex items-center gap-1.5">
+                  <Button size="sm" onClick={handleUndo} disabled={undoStack.length === 0} title="Undo (Ctrl+Z)">
+                    <Undo2 className="h-3.5 w-3.5" />
+                    Undo
+                  </Button>
                   {dirty && activeLayout && (
                     <Button
                       size="sm"
@@ -682,22 +801,36 @@ export default function LayoutsPage() {
           {!isReadOnly && (
             <div className="hidden sm:flex bg-[#f8f9fa] border-b border-[#edf0f5] px-5 py-2.5 flex-wrap items-center gap-2 text-xs">
               <span className="font-semibold text-[#5b6b79] mr-1">Aksi Cepat Zona Terpilih:</span>
-              <Button size="sm" onClick={() => splitSelected('vertical', 0.5)} disabled={!selectedZone}>
+              <Button size="sm" onClick={() => { pushUndo(draftZones); splitSelected('vertical', 0.5); }} disabled={!selectedZone}>
                 <Rows2 className="h-3.5 w-3.5 text-[#7267ef]" />
                 Bagi Atas / Bawah
               </Button>
-              <Button size="sm" onClick={() => splitSelected('horizontal', 0.5)} disabled={!selectedZone}>
+              <Button size="sm" onClick={() => { pushUndo(draftZones); splitSelected('horizontal', 0.5); }} disabled={!selectedZone}>
                 <Columns2 className="h-3.5 w-3.5 text-[#7267ef]" />
                 Bagi Kiri / Kanan
               </Button>
-              <Button size="sm" onClick={() => splitSelected('vertical', 1 / 3)} disabled={!selectedZone}>
+              <Button size="sm" onClick={() => { pushUndo(draftZones); splitSelected('vertical', 1 / 3); }} disabled={!selectedZone}>
                 Bagi 1/3 + 2/3
               </Button>
+              <label className="ml-auto inline-flex items-center gap-1.5 text-[11px] font-medium text-[#5b6b79] cursor-pointer">
+                <input
+                  type="checkbox"
+                  checked={showSafeArea}
+                  onChange={(e) => setShowSafeArea(e.target.checked)}
+                  className="rounded border-[#dbe0e5]"
+                />
+                Batas Info Bar (64px)
+              </label>
             </div>
           )}
 
           {/* Interactive Canvas Stage */}
-          <div ref={stageWrapRef} className="p-3 sm:p-6 bg-[#f4f6fb] flex flex-col items-center justify-center min-h-[280px] sm:min-h-[460px]">
+          <div
+            ref={stageWrapRef}
+            className={`p-3 sm:p-6 bg-[#f4f6fb] flex flex-col items-center justify-center ${
+              canvasFullscreen ? 'flex-1 min-h-0 overflow-hidden' : 'min-h-[280px] sm:min-h-[460px]'
+            }`}
+          >
             <div
               ref={canvasRef}
               onPointerDown={(e) => {
@@ -729,6 +862,7 @@ export default function LayoutsPage() {
                       e.stopPropagation();
                       setSelectedZoneId(z.localId);
                       if (isReadOnly) return;
+                      pushUndo(draftZones);
                       setDragOp({
                         mode: 'move',
                         localId: z.localId,
@@ -768,6 +902,7 @@ export default function LayoutsPage() {
                         title="Tarik untuk mengubah ukuran zona"
                         onPointerDown={(e) => {
                           e.stopPropagation();
+                          pushUndo(draftZones);
                           setDragOp({
                             mode: 'resize',
                             localId: z.localId,
@@ -794,6 +929,18 @@ export default function LayoutsPage() {
                     height: `${(drawBox.height / draftCanvasH) * 100}%`,
                   }}
                 />
+              )}
+
+              {/* Info Bar & Green Speed Safe-Area Guide (64px bottom strip) */}
+              {showSafeArea && (
+                <div
+                  className="pointer-events-none absolute inset-x-0 bottom-0 z-30 border-t border-dashed border-emerald-400/90 bg-emerald-950/55 flex items-center justify-center px-2"
+                  style={{ height: `${Math.max(5, (64 / Math.max(1, draftCanvasH)) * 100)}%` }}
+                >
+                  <span className="text-[9px] font-semibold tracking-wide text-emerald-200 truncate">
+                    Area Info Bar &amp; Green Speed (64px)
+                  </span>
+                </div>
               )}
             </div>
 
@@ -1077,29 +1224,63 @@ export default function LayoutsPage() {
               </div>
 
               <div>
-                <div className="text-xs font-semibold text-[#3e4853] mb-2">2. Pilih Pola Pembagian Awal (Bisa Diedit Lagi Nanti)</div>
-                <div className="grid grid-cols-2 sm:grid-cols-3 gap-2">
+                <div className="text-xs font-semibold text-[#3e4853] mb-2">
+                  2. Pilih Pola Pembagian Awal (Otomatis Mengikuti Ukuran Layar {newWidth}×{newHeight})
+                </div>
+                <div className="grid grid-cols-2 sm:grid-cols-4 gap-2">
                   {[
-                    { id: 'FULL', label: '1 Layar Penuh' },
+                    { id: 'FULL', label: 'Sesuaikan Layar (1 Penuh)' },
                     { id: 'SPLIT_LR', label: 'Kiri & Kanan (2)' },
                     { id: 'SPLIT_TB', label: 'Atas & Bawah (2)' },
                     { id: 'HERO_LEFT_2_RIGHT', label: 'Utama + 2 Kanan (3)' },
+                    { id: 'HERO_TOP_2_BOTTOM', label: 'Hero Atas + 2 Bawah (3)' },
+                    { id: 'HEADER_VIDEO_FOOTER', label: 'Header + Video + Footer (3)' },
                     { id: 'THREE_ROWS', label: '3 Baris (3)' },
+                    { id: 'THREE_COLS', label: '3 Kolom (3)' },
                     { id: 'GRID_2X2', label: 'Grid 2×2 (4)' },
-                  ].map((bp) => (
-                    <button
-                      key={bp.id}
-                      type="button"
-                      onClick={() => setNewPreset(bp.id)}
-                      className={`rounded-lg border px-3 py-2.5 text-xs font-semibold transition cursor-pointer ${
-                        newPreset === bp.id
-                          ? 'border-[#7267ef] bg-[#7267ef] text-white'
-                          : 'border-[#dbe0e5] bg-white text-[#3e4853] hover:bg-[#f8f9fa]'
-                      }`}
-                    >
-                      {bp.label}
-                    </button>
-                  ))}
+                  ].map((bp) => {
+                    const previewZones = buildStarterZones(bp.id, newWidth || 1920, newHeight || 1080);
+                    const cw = newWidth || 1920;
+                    const ch = newHeight || 1080;
+                    const scale = Math.min(44 / cw, 34 / ch);
+                    const svgW = Math.max(18, Math.round(cw * scale));
+                    const svgH = Math.max(18, Math.round(ch * scale));
+                    const active = newPreset === bp.id;
+                    return (
+                      <button
+                        key={bp.id}
+                        type="button"
+                        onClick={() => setNewPreset(bp.id)}
+                        className={`flex flex-col items-center justify-center gap-1.5 rounded-lg border p-2.5 text-[11px] font-semibold transition cursor-pointer ${
+                          active
+                            ? 'border-[#7267ef] bg-[#f0effd] text-[#4c3fd9] ring-1 ring-[#7267ef]'
+                            : 'border-[#dbe0e5] bg-white text-[#3e4853] hover:bg-[#f8f9fa]'
+                        }`}
+                      >
+                        <svg
+                          width={svgW}
+                          height={svgH}
+                          viewBox={`0 0 ${cw} ${ch}`}
+                          className="rounded-[3px] border border-[#cbd5e1] bg-[#0f172a]"
+                        >
+                          {previewZones.map((z, idx) => (
+                            <rect
+                              key={idx}
+                              x={z.x + 18}
+                              y={z.y + 18}
+                              width={Math.max(20, z.width - 36)}
+                              height={Math.max(20, z.height - 36)}
+                              rx={20}
+                              fill={active ? '#7267ef' : '#475569'}
+                              stroke="#ffffff"
+                              strokeWidth={18}
+                            />
+                          ))}
+                        </svg>
+                        <span className="text-center leading-tight">{bp.label}</span>
+                      </button>
+                    );
+                  })}
                 </div>
               </div>
 

@@ -1,6 +1,6 @@
 import { PrismaClient } from '@prisma/client';
 import { hashPassword } from '../src/server/crypto';
-import { ensureSystemLayouts } from '../src/server/layout-presets';
+import { ensureSystemLayouts, SYSTEM_LAYOUT_PRESETS } from '../src/server/layout-presets';
 
 const prisma = new PrismaClient();
 
@@ -41,7 +41,7 @@ async function main() {
 
   console.log(`Seeded admin: ${admin.email} (${admin.id})`);
   console.log(`Seeded operator: ${operator.email} (${operator.id})`);
-  console.log('Seeded 5 system ScreenLayouts + LayoutZones.');
+  console.log(`Seeded ${SYSTEM_LAYOUT_PRESETS.length} system ScreenLayouts + LayoutZones.`);
 }
 
 main()

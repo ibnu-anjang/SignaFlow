@@ -39,6 +39,7 @@ enum LogLevel {
 enum MediaFitMode {
   COVER
   CONTAIN
+  FILL
 }
 
 model User {
@@ -184,6 +185,9 @@ model Device {
   syncProgress        Int                @default(0) @map("sync_progress")
   freeStorageMb       Int?               @map("free_storage_mb")
   pendingCommand      String?            @map("pending_command") @db.VarChar(64)
+  tickerText          String?            @map("ticker_text") @db.VarChar(500)
+  tickerEnabled       Boolean            @default(false) @map("ticker_enabled")
+  showClock           Boolean            @default(true) @map("show_clock")
   lastHeartbeatAt     DateTime?          @map("last_heartbeat_at") @db.Timestamptz(6)
   pairedAt            DateTime?          @map("paired_at") @db.Timestamptz(6)
   createdAt           DateTime           @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -213,7 +217,8 @@ model Schedule {
   daysOfWeek  Int[]      @default([0, 1, 2, 3, 4, 5, 6]) @map("days_of_week")
   startTime   String     @map("start_time") @db.Char(5)
   endTime     String     @map("end_time") @db.Char(5)
-  priority    Int        @default(10)
+  queueOrder  Int        @default(1) @map("queue_order")
+  priority    Int        @default(50)
   isActive    Boolean    @default(true) @map("is_active")
   createdById String?    @map("created_by_id") @db.Uuid
   createdAt   DateTime   @default(now()) @map("created_at") @db.Timestamptz(6)
@@ -242,6 +247,7 @@ model GreenSpeedNotice {
   daysOfWeek  Int[]     @default([0, 1, 2, 3, 4, 5, 6]) @map("days_of_week")
   startTime   String    @map("start_time") @db.Char(5)
   endTime     String    @map("end_time") @db.Char(5)
+  queueOrder  Int       @default(1) @map("queue_order")
   priority    Int       @default(50)
   isActive    Boolean   @default(true) @map("is_active")
   createdById String?   @map("created_by_id") @db.Uuid
@@ -256,17 +262,20 @@ model GreenSpeedNotice {
 }
 
 model DeviceLog {
-  id        String   @id @default(uuid()) @db.Uuid
-  deviceId  String   @map("device_id") @db.Uuid
-  level     LogLevel @default(INFO)
-  eventType String   @map("event_type") @db.VarChar(64)
-  message   String   @db.Text
-  metadata  Json     @default("{}") @db.JsonB
-  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  id         String   @id @default(uuid()) @db.Uuid
+  deviceId   String?  @map("device_id") @db.Uuid
+  source     String   @default("TV") @db.VarChar(24)
+  actorEmail String?  @map("actor_email") @db.VarChar(160)
+  level      LogLevel @default(INFO)
+  eventType  String   @map("event_type") @db.VarChar(64)
+  message    String   @db.Text
+  metadata   Json     @default("{}") @db.JsonB
+  createdAt  DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
 
-  device    Device   @relation(fields: [deviceId], references: [id], onDelete: Cascade)
+  device     Device?  @relation(fields: [deviceId], references: [id], onDelete: Cascade)
 
   @@index([deviceId, createdAt(sort: Desc)], map: "idx_device_logs_device_time")
   @@index([level, createdAt(sort: Desc)], map: "idx_device_logs_level_time")
+  @@index([source, createdAt(sort: Desc)], map: "idx_device_logs_source_time")
   @@map("device_logs")
 }

@@ -1,4 +1,5 @@
 import type { Prisma } from '@prisma/client';
+import { humanizeClientLogMessage } from '@/server/activity-log';
 import { requireDeviceAuth } from '@/server/auth-guard';
 import { apiOk } from '@/server/http';
 import { prisma } from '@/server/prisma';
@@ -14,9 +15,10 @@ export async function POST(request: Request) {
   const result = await prisma.deviceLog.createMany({
     data: parsed.data.logs.map((item) => ({
       deviceId: auth.device.id,
+      source: 'TV',
       level: item.level,
       eventType: item.eventType,
-      message: item.message,
+      message: humanizeClientLogMessage(item.eventType, item.message),
       metadata: (item.metadata ?? {}) as Prisma.InputJsonValue,
     })),
   });

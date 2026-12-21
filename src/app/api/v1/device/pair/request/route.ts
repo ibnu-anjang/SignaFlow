@@ -1,3 +1,4 @@
+import { recordActivityLog } from '@/server/activity-log';
 import { generatePairingCode } from '@/server/crypto';
 import { apiOk } from '@/server/http';
 import { ensureSystemLayouts, resolveLayoutByIdOrCode } from '@/server/layout-presets';
@@ -49,6 +50,14 @@ export async function POST(request: Request) {
       status: 'UNPAIRED',
       layoutId: defaultLayout?.id ?? null,
     },
+  });
+
+  await recordActivityLog({
+    deviceId: device.id,
+    source: 'TV',
+    level: 'INFO',
+    eventType: 'DEVICE_PAIR_REQUEST',
+    message: `Layar TV Kiosk baru meminta kode pairing 6 digit (${pairingCode}) ke server.`,
   });
 
   return apiOk({

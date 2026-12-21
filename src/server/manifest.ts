@@ -5,6 +5,30 @@ import { resolveLayoutByIdOrCode } from '@/server/layout-presets';
 import { formatDateOnly, mapPlaylist, mapScreenLayout } from '@/server/mappers';
 import { prisma } from '@/server/prisma';
 import { getConnectedDeviceIds, sendKioskEvent } from '@/server/sse';
+import { recordActivityLog } from '@/server/activity-log';
+
+interface ManifestCacheEntry {
+  manifest: DeviceManifestDTO;
+  cachedAtMs: number;
+}
+
+const MANIFEST_CACHE_TTL_MS = 60_000;
+const globalForManifest = globalThis as unknown as {
+  __signaflowManifestCache?: Map<string, ManifestCacheEntry>;
+};
+const manifestCache: Map<string, ManifestCacheEntry> =
+  globalForManifest.__signaflowManifestCache ?? new Map();
+if (!globalForManifest.__signaflowManifestCache) {
+  globalForManifest.__signaflowManifestCache = manifestCache;
+}
+
+export function invalidateManifestCache(deviceId?: string | null): void {
+  if (deviceId) {
+    manifestCache.delete(deviceId);
+  } else {
+    manifestCache.clear();
+  }
+}
 
 const playlistInclude = {
   items: {
@@ -24,6 +48,14 @@ const playlistInclude = {
 export async function buildDeviceManifest(
   deviceId: string,
 ): Promise<DeviceManifestDTO | null> {
+  const cached = manifestCache.get(deviceId);
+  if (cached && Date.now() - cached.cachedAtMs < MANIFEST_CACHE_TTL_MS) {
+    return {
+      ...cached.manifest,
+      serverTimestampMs: Date.now(),
+    };
+  }
+
   const device = await prisma.device.findUnique({
     where: { id: deviceId },
     include: {
@@ -56,7 +88,7 @@ export async function buildDeviceManifest(
         playlist: { isActive: true },
         zone: { layoutId: resolvedLayout.id },
       },
-      orderBy: [{ priority: 'desc' }, { updatedAt: 'desc' }],
+      orderBy: [{ queueOrder: 'asc' }, { priority: 'desc' }, { updatedAt: 'desc' }],
       include: {
         zone: { select: { id: true, code: true } },
         playlist: {
@@ -69,7 +101,7 @@ export async function buildDeviceManifest(
         isActive: true,
         OR: [{ deviceId: device.id }, { deviceId: null }],
       },
-      orderBy: [{ priority: 'desc' }, { updatedAt: 'desc' }, { measuredAt: 'desc' }],
+      orderBy: [{ queueOrder: 'asc' }, { priority: 'desc' }, { updatedAt: 'desc' }, { measuredAt: 'desc' }],
     }),
   ]);
 
@@ -88,6 +120,7 @@ export async function buildDeviceManifest(
     daysOfWeek: s.daysOfWeek,
     startTime: s.startTime,
     endTime: s.endTime,
+    queueOrder: s.queueOrder,
     priority: s.priority,
     playlist: mapPlaylist(s.playlist),
   }));
@@ -103,6 +136,7 @@ export async function buildDeviceManifest(
     daysOfWeek: g.daysOfWeek,
     startTime: g.startTime,
     endTime: g.endTime,
+    queueOrder: g.queueOrder,
     priority: g.priority,
   }));
 
@@ -120,18 +154,25 @@ export async function buildDeviceManifest(
 
   const requiredAssets = Array.from(assetMap.values());
 
+  const ticker = {
+    enabled: device.tickerEnabled,
+    text: device.tickerText,
+    showClock: device.showClock,
+  };
+
   const hashBasis = {
     deviceId: device.id,
     layout: mappedLayout,
     fallbackPlaylist,
     schedules: mappedSchedules,
     greenSpeeds: mappedGreenSpeeds,
+    ticker,
   };
 
   const manifestHash = computeManifestHash(hashBasis);
   const now = Date.now();
 
-  return {
+  const built: DeviceManifestDTO = {
     deviceId: device.id,
     deviceName: device.name,
     layoutMode: mappedLayout.code,
@@ -143,25 +184,64 @@ export async function buildDeviceManifest(
     fallbackPlaylist,
     schedules: mappedSchedules,
     greenSpeeds: mappedGreenSpeeds,
+    ticker,
     requiredAssets,
   };
+
+  manifestCache.set(device.id, { manifest: built, cachedAtMs: now });
+  return built;
 }
 
 export async function notifyManifestUpdated(deviceId?: string | null): Promise<void> {
+  invalidateManifestCache(deviceId);
   const targetIds = deviceId ? [deviceId] : getConnectedDeviceIds();
+  if (targetIds.length === 0) {
+    await recordActivityLog({
+      deviceId: deviceId ?? null,
+      source: 'SERVER',
+      level: 'WARN',
+      eventType: 'SERVER_SSE_NO_TARGET',
+      message: deviceId
+        ? 'Pembaruan konten siap dikirim, tetapi TV tujuan sedang tidak terhubung live (TV akan sinkron via heartbeat berikutnya).'
+        : 'Pembaruan konten siap dikirim, tetapi saat ini belum ada TV yang terhubung live via SSE (TV akan sinkron saat online).',
+    });
+    return;
+  }
+
+  let pushedCount = 0;
   await Promise.all(
     targetIds.map(async (id) => {
       try {
         const manifest = await buildDeviceManifest(id);
         if (!manifest) return;
-        sendKioskEvent(id, {
+        const sent = sendKioskEvent(id, {
           type: 'MANIFEST_UPDATED',
           latestManifestHash: manifest.manifestHash,
           serverTimestampMs: Date.now(),
         });
+        if (sent > 0) {
+          pushedCount++;
+        }
       } catch (err) {
         console.error(`Failed to push MANIFEST_UPDATED to device ${id}:`, err);
+        await recordActivityLog({
+          deviceId: id,
+          source: 'SERVER',
+          level: 'ERROR',
+          eventType: 'SERVER_SSE_PUSH',
+          message: `Gagal membangun atau mengirim pembaruan konten real-time ke TV (${err instanceof Error ? err.message : 'Unknown error'}).`,
+        });
       }
     }),
   );
+
+  if (pushedCount > 0) {
+    await recordActivityLog({
+      deviceId: deviceId ?? null,
+      source: 'SERVER',
+      level: 'INFO',
+      eventType: 'SERVER_SSE_PUSH',
+      message: `Server mengirim sinyal sinkronisasi konten terbaru (real-time SSE) ke ${pushedCount} TV yang sedang terhubung.`,
+    });
+  }
 }

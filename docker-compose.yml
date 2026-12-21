@@ -1,14 +1,23 @@
+x-default-logging: &default_logging
+  driver: "json-file"
+  options:
+    max-size: "10m"
+    max-file: "3"
+
 services:
   db:
     image: postgres:16-alpine
     container_name: signaflow-db
     restart: unless-stopped
+    command: ["postgres", "-c", "shared_buffers=64MB", "-c", "work_mem=4MB", "-c", "max_connections=40"]
+    mem_limit: 256m
+    logging: *default_logging
     environment:
       POSTGRES_USER: ${POSTGRES_USER:-signaflow}
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-signaflow_secret_2026}
       POSTGRES_DB: ${POSTGRES_DB:-signaflow_db}
     ports:
-      - "5432:5432"
+      - "127.0.0.1:5432:5432"
     volumes:
       - signaflow_pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -17,17 +26,41 @@ services:
       timeout: 5s
       retries: 10
 
+  db-init:
+    build:
+      context: .
+      dockerfile: Dockerfile
+      target: builder
+    container_name: signaflow-db-init
+    restart: "no"
+    depends_on:
+      db:
+        condition: service_healthy
+    logging: *default_logging
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-signaflow}:${POSTGRES_PASSWORD:-signaflow_secret_2026}@db:5432/${POSTGRES_DB:-signaflow_db}?schema=public
+      ADMIN_SEED_EMAIL: ${ADMIN_SEED_EMAIL:-admin@signaflow.local}
+      ADMIN_SEED_PASSWORD: ${ADMIN_SEED_PASSWORD:-AdminSignaFlow2026!}
+      OPERATOR_SEED_EMAIL: ${OPERATOR_SEED_EMAIL:-operator@signaflow.local}
+      OPERATOR_SEED_PASSWORD: ${OPERATOR_SEED_PASSWORD:-OperatorSignaFlow2026!}
+    command: ["sh", "-c", "npx prisma db push --skip-generate && npm run db:seed"]
+
   app:
     build:
       context: .
       dockerfile: Dockerfile
     container_name: signaflow-app
     restart: unless-stopped
+    mem_limit: 512m
+    logging: *default_logging
     depends_on:
       db:
         condition: service_healthy
+      db-init:
+        condition: service_completed_successfully
     environment:
       NODE_ENV: production
+      NODE_OPTIONS: "--max-old-space-size=384"
       DATABASE_URL: postgresql://${POSTGRES_USER:-signaflow}:${POSTGRES_PASSWORD:-signaflow_secret_2026}@db:5432/${POSTGRES_DB:-signaflow_db}?schema=public
       JWT_SECRET: ${JWT_SECRET:-ganti_dengan_64_karakter_acak_untuk_produksi_signaflow_2026_pkl}
       ADMIN_SEED_EMAIL: ${ADMIN_SEED_EMAIL:-admin@signaflow.local}
@@ -50,6 +83,8 @@ services:
     image: caddy:2-alpine
     container_name: signaflow-proxy
     restart: unless-stopped
+    mem_limit: 96m
+    logging: *default_logging
     depends_on:
       app:
         condition: service_healthy

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { recordActivityLog } from '@/server/activity-log';
 import { requireAdminSession } from '@/server/auth-guard';
 import { apiError, apiOk } from '@/server/http';
 import {
@@ -156,6 +157,13 @@ export async function PUT(
   });
 
   await Promise.all(existing.devices.map((d) => notifyManifestUpdated(d.id)));
+  await recordActivityLog({
+    source: 'CMS',
+    actorEmail: auth.user.email,
+    level: 'INFO',
+    eventType: 'LAYOUT_UPDATE',
+    message: `${auth.user.role} (${auth.user.email}) memperbarui struktur layout "${updated.name}" (${updated.zones.length} zona).`,
+  });
 
   return apiOk({ layout: mapScreenLayout(updated) });
 }
@@ -210,6 +218,13 @@ export async function DELETE(
   }
 
   await prisma.screenLayout.delete({ where: { id } });
+  await recordActivityLog({
+    source: 'CMS',
+    actorEmail: auth.user.email,
+    level: 'INFO',
+    eventType: 'LAYOUT_DELETE',
+    message: `${auth.user.role} (${auth.user.email}) menghapus layout custom "${existing.name}".`,
+  });
 
   return apiOk({ deletedId: id });
 }

@@ -1119,11 +1119,21 @@
         const key = slot.id || slot.code;
         const els = sim.zoneEls[key];
         if (!els) continue;
-        const match = sim.manifest.schedules
+        const matches = sim.manifest.schedules
           .filter((s) => (s.zoneId === slot.id || s.zone === slot.code) && isActiveNow(s))
-          .sort((a, b) => b.priority - a.priority)[0];
-        const playlist = match?.playlist || (layout.zones.length === 1 || slot.code === 'FULL' ? sim.manifest.fallbackPlaylist : null);
-        const sig = playlist ? `${playlist.id}:v${playlist.version}` : 'EMPTY';
+          .sort((a, b) => (a.queueOrder ?? 1) - (b.queueOrder ?? 1) || b.priority - a.priority);
+        let playlist = null;
+        let sig = 'EMPTY';
+        if (matches.length === 1) {
+          playlist = matches[0].playlist;
+          sig = `${playlist.id}:v${playlist.version}`;
+        } else if (matches.length > 1) {
+          playlist = { ...matches[0].playlist, items: matches.flatMap((m) => m.playlist.items || []) };
+          sig = matches.map((m) => `${m.id}:v${m.playlist.version}`).join('|');
+        } else if (layout.zones.length === 1 || slot.code === 'FULL') {
+          playlist = sim.manifest.fallbackPlaylist;
+          if (playlist) sig = `FB:${playlist.id}:v${playlist.version}`;
+        }
         if (sim.lastPlaylistSig[key] !== sig) {
           sim.lastPlaylistSig[key] = sig;
           if (sim.zoneTimers[key]) clearTimeout(sim.zoneTimers[key]);
@@ -1137,7 +1147,9 @@
     function renderGreenSpeedBar() {
       const gsBar = document.getElementById('kiosk-gs');
       if (!sim.manifest) { gsBar.classList.add('hidden'); return; }
-      const activeGs = (sim.manifest.greenSpeeds || []).filter(isActiveNow).sort((a, b) => b.priority - a.priority)[0];
+      const activeGs = (sim.manifest.greenSpeeds || [])
+        .filter(isActiveNow)
+        .sort((a, b) => (a.queueOrder ?? 1) - (b.queueOrder ?? 1) || b.priority - a.priority)[0];
       if (!activeGs) {
         gsBar.classList.add('hidden');
       } else {
@@ -1164,10 +1176,11 @@
       div.innerHTML = '';
       div.appendChild(tag);
 
+      const fitVal = a.fitMode === 'FILL' ? 'fill' : a.fitMode === 'CONTAIN' ? 'contain' : 'cover';
       if (a.type === 'IMAGE') {
         const img = document.createElement('img');
         img.src = a.publicUrl;
-        img.style.objectFit = a.fitMode === 'CONTAIN' ? 'contain' : 'cover';
+        img.style.objectFit = fitVal;
         div.appendChild(img);
         sim.zoneTimers[key] = setTimeout(() => playLoop(div, tag, playlist, idx + 1, key), item.durationSeconds * 1000);
       } else {
@@ -1176,7 +1189,7 @@
         vid.autoplay = true;
         vid.muted = true;
         vid.playsInline = true;
-        vid.style.objectFit = a.fitMode === 'CONTAIN' ? 'contain' : 'cover';
+        vid.style.objectFit = fitVal;
         vid.onended = () => playLoop(div, tag, playlist, idx + 1, key);
         div.appendChild(vid);
       }

@@ -293,8 +293,11 @@
       if (!manifest) return null;
       const matches = manifest.schedules
         .filter((s) => (s.zoneId === zoneObj.id || s.zone === zoneObj.code) && isEntryActiveNow(s))
-        .sort((a, b) => b.priority - a.priority);
-      if (matches.length > 0) return matches[0].playlist;
+        .sort((a, b) => (a.queueOrder ?? 1) - (b.queueOrder ?? 1) || b.priority - a.priority);
+      if (matches.length === 1) return matches[0].playlist;
+      if (matches.length > 1) {
+        return { ...matches[0].playlist, items: matches.flatMap((m) => m.playlist.items || []) };
+      }
       if (totalZones === 1 || zoneObj.code === 'FULL') return manifest.fallbackPlaylist;
       return null;
     }
@@ -343,7 +346,7 @@
       }
       const item = playlist.items[idx % playlist.items.length];
       const asset = item.mediaAsset;
-      const fit = asset.fitMode === 'CONTAIN' ? 'contain' : 'cover';
+      const fit = asset.fitMode === 'FILL' ? 'fill' : asset.fitMode === 'CONTAIN' ? 'contain' : 'cover';
 
       container.innerHTML = '';
       if (asset.type === 'IMAGE') {
@@ -375,7 +378,7 @@
       }
       const active = manifest.greenSpeeds
         .filter(isEntryActiveNow)
-        .sort((a, b) => b.priority - a.priority)[0];
+        .sort((a, b) => (a.queueOrder ?? 1) - (b.queueOrder ?? 1) || b.priority - a.priority)[0];
 
       if (!active) {
         bar.classList.add('hidden');

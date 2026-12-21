@@ -8,7 +8,7 @@ const CODE_REGEX = /^[A-Z0-9_]{2,64}$/;
 
 export const screenZoneSchema = z.string().trim().min(1).max(64);
 export const screenLayoutModeSchema = z.string().trim().min(1).max(64);
-export const mediaFitModeSchema = z.enum(['COVER', 'CONTAIN']);
+export const mediaFitModeSchema = z.enum(['COVER', 'CONTAIN', 'FILL']);
 
 export const layoutZoneInputSchema = z.object({
   id: z.string().uuid().optional(),
@@ -54,6 +54,34 @@ export const loginSchema = z.object({
   password: z.string().min(6, 'Password minimal 6 karakter'),
 });
 
+export const updateMediaSchema = z.object({
+  title: z.string().trim().min(1, 'Judul media wajib diisi').max(160).optional(),
+  fitMode: mediaFitModeSchema.optional(),
+  targetZoneId: z.string().uuid('targetZoneId harus berupa UUID').nullable().optional(),
+  durationSeconds: z.number().int().min(1).max(86_400).nullable().optional(),
+});
+
+export const playlistPublishSchema = z
+  .object({
+    scheduleName: z.string().trim().min(1).max(160).optional(),
+    deviceId: z.string().uuid('deviceId harus berupa UUID').nullable(),
+    zoneId: z.string().uuid('zoneId harus berupa UUID'),
+    startDate: z.string().regex(DATE_REGEX, 'Format tanggal mulai harus YYYY-MM-DD').optional(),
+    endDate: z
+      .string()
+      .regex(DATE_REGEX, 'Format tanggal selesai harus YYYY-MM-DD')
+      .nullable()
+      .optional(),
+    daysOfWeek: z.array(z.number().int().min(0).max(6)).min(1).optional(),
+    startTime: z.string().regex(TIME_REGEX, 'Format jam mulai harus HH:mm').optional(),
+    endTime: z.string().regex(END_TIME_REGEX, 'Format jam selesai harus HH:mm atau 24:00').optional(),
+    queueOrder: z.number().int().min(1).max(9999).optional(),
+  })
+  .refine((d) => !d.startTime || !d.endTime || d.startTime < d.endTime, {
+    message: 'Jam selesai harus lebih besar dari jam mulai',
+    path: ['endTime'],
+  });
+
 export const upsertPlaylistSchema = z.object({
   name: z.string().trim().min(1, 'Nama playlist wajib diisi').max(140),
   description: z.string().trim().max(500).nullable().optional(),
@@ -66,6 +94,7 @@ export const upsertPlaylistSchema = z.object({
       transition: z.enum(['CUT', 'CROSSFADE']).default('CROSSFADE'),
     }),
   ),
+  publish: playlistPublishSchema.optional(),
 });
 
 const scheduleTimingFields = {
@@ -90,6 +119,7 @@ export const upsertScheduleSchema = z
     playlistId: z.string().uuid('playlistId harus berupa UUID'),
     zoneId: z.string().uuid('zoneId harus berupa UUID').optional(),
     zone: screenZoneSchema.optional(),
+    queueOrder: z.number().int().min(1, 'Urutan antri minimal 1').max(9999).optional(),
     ...scheduleTimingFields,
   })
   .refine((data) => Boolean(data.zoneId || data.zone), {
@@ -105,6 +135,12 @@ export const upsertScheduleSchema = z
     path: ['endDate'],
   });
 
+export const reorderSchedulesSchema = z.object({
+  orderedIds: z
+    .array(z.string().uuid('Format ID jadwal tidak valid'))
+    .min(1, 'Minimal 1 jadwal untuk diurutkan'),
+});
+
 export const upsertGreenSpeedSchema = z
   .object({
     title: z.string().trim().min(1, 'Judul wajib diisi').max(120).default('Green Speed'),
@@ -112,6 +148,7 @@ export const upsertGreenSpeedSchema = z
     notes: z.string().trim().max(300).nullable().optional(),
     measuredAt: z.string().datetime({ message: 'measuredAt harus format ISO datetime yang valid' }),
     replaceActive: z.boolean().optional(),
+    queueOrder: z.number().int().min(1, 'Urutan antri minimal 1').max(9999).optional(),
     ...scheduleTimingFields,
   })
   .refine((data) => data.startTime < data.endTime, {
@@ -142,6 +179,16 @@ export const updateDeviceSchema = z.object({
   layoutId: z.string().uuid().optional(),
   layoutMode: screenLayoutModeSchema.optional(),
   fallbackPlaylistId: z.string().uuid().nullable().optional(),
+  tickerText: z.string().trim().max(500).nullable().optional(),
+  tickerEnabled: z.boolean().optional(),
+  showClock: z.boolean().optional(),
+});
+
+export const updateTickerSchema = z.object({
+  deviceId: z.string().uuid('deviceId harus berupa UUID').nullable().optional(),
+  tickerText: z.string().trim().max(500).nullable().optional(),
+  tickerEnabled: z.boolean(),
+  showClock: z.boolean(),
 });
 
 export const dispatchCommandSchema = z.object({

@@ -1,3 +1,4 @@
+import { recordActivityLog } from '@/server/activity-log';
 import { verifyPassword } from '@/server/crypto';
 import { setSessionCookie, signAdminSession } from '@/server/auth';
 import { apiError, apiOk } from '@/server/http';
@@ -14,11 +15,25 @@ export async function POST(request: Request) {
   });
 
   if (!user || !user.isActive) {
+    await recordActivityLog({
+      source: 'CMS',
+      actorEmail: email.toLowerCase(),
+      level: 'WARN',
+      eventType: 'CMS_LOGIN_FAILED',
+      message: `Percobaan login ditolak untuk email "${email.toLowerCase()}" (akun tidak ditemukan atau nonaktif).`,
+    });
     return apiError('INVALID_CREDENTIALS', 'Email atau password salah.', 401);
   }
 
   const valid = await verifyPassword(password, user.passwordHash);
   if (!valid) {
+    await recordActivityLog({
+      source: 'CMS',
+      actorEmail: user.email,
+      level: 'WARN',
+      eventType: 'CMS_LOGIN_FAILED',
+      message: `Percobaan login gagal untuk ${user.role} "${user.email}" karena password salah.`,
+    });
     return apiError('INVALID_CREDENTIALS', 'Email atau password salah.', 401);
   }
 
@@ -28,6 +43,14 @@ export async function POST(request: Request) {
     fullName: user.fullName,
     role: user.role,
   };
+
+  await recordActivityLog({
+    source: 'CMS',
+    actorEmail: user.email,
+    level: 'INFO',
+    eventType: 'CMS_LOGIN',
+    message: `${user.role} "${user.fullName}" (${user.email}) masuk ke dashboard CMS.`,
+  });
 
   const token = await signAdminSession(authUser);
   const response = apiOk({ user: authUser });

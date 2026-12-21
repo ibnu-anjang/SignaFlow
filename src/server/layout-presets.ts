@@ -68,6 +68,18 @@ export const SYSTEM_LAYOUT_PRESETS: SystemLayoutPreset[] = [
       { code: 'BOTTOM_RIGHT', label: 'Kotak Bawah Kanan', x: 540, y: 1280, width: 540, height: 640, sortOrder: 2 },
     ],
   },
+  {
+    code: 'HEADER_VIDEO_FOOTER',
+    name: 'Header + Video Tengah + Footer (9:16)',
+    description: 'Template siap pakai: Header atas (1080x260), Video utama di tengah (1080x1400), & Footer bawah (1080x260).',
+    canvasWidth: 1080,
+    canvasHeight: 1920,
+    zones: [
+      { code: 'HEADER', label: 'Header Atas', x: 0, y: 0, width: 1080, height: 260, sortOrder: 0 },
+      { code: 'VIDEO_MAIN', label: 'Video Utama Tengah', x: 0, y: 260, width: 1080, height: 1400, sortOrder: 1 },
+      { code: 'FOOTER', label: 'Footer Bawah', x: 0, y: 1660, width: 1080, height: 260, sortOrder: 2 },
+    ],
+  },
 ];
 
 export async function ensureSystemLayouts(db: PrismaClient = prisma): Promise<void> {

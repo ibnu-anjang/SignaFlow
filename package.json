@@ -3,14 +3,20 @@
   "version": "0.1.0",
   "private": true,
   "scripts": {
-    "dev": "next dev",
+    "dev": "next dev --turbopack",
     "build": "next build",
     "start": "next start",
     "lint": "next lint",
     "typecheck": "tsc --noEmit",
+    "check": "npm run typecheck && npm run lint",
+    "postinstall": "node -e \"if(require('fs').existsSync('prisma/schema.prisma'))require('child_process').execSync('npx prisma generate',{stdio:'inherit'})\"",
+    "setup:dev": "node scripts/dev-env.mjs && docker compose up -d db && node scripts/wait-for-db.mjs && npx prisma db push && npm run db:seed",
+    "start:dev": "npm run setup:dev && npm run dev",
+    "stop:dev": "docker compose down",
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
-    "db:seed": "tsx prisma/seed.ts"
+    "db:seed": "tsx prisma/seed.ts",
+    "db:cleanup": "tsx scripts/cleanup-logs.ts"
   },
   "dependencies": {
     "@prisma/client": "^6.19.3",

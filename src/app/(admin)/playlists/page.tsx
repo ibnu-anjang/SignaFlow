@@ -20,7 +20,15 @@ import {
   Pager,
   tableScrollClass,
 } from '@/components/ui/primitives';
-import type { MediaAssetDTO, PlaylistDTO, TransitionType } from '@/types/contracts';
+import { MediaPreviewModal } from '@/components/ui/MediaPreviewModal';
+import { ZoneVisualPicker } from '@/components/ui/ZoneVisualPicker';
+import type {
+  DeviceSummaryDTO,
+  MediaAssetDTO,
+  PlaylistDTO,
+  ScreenLayoutDTO,
+  TransitionType,
+} from '@/types/contracts';
 
 interface DraftItem {
   mediaAssetId: string;
@@ -34,13 +42,24 @@ export default function PlaylistsPage() {
   const { toast, confirm } = useFeedback();
   const [playlists, setPlaylists] = useState<PlaylistDTO[]>([]);
   const [mediaList, setMediaList] = useState<MediaAssetDTO[]>([]);
+  const [devices, setDevices] = useState<DeviceSummaryDTO[]>([]);
+  const [layouts, setLayouts] = useState<ScreenLayoutDTO[]>([]);
   const [detail, setDetail] = useState<PlaylistDTO | null>(null);
+  const [previewAssets, setPreviewAssets] = useState<{ title?: string; assets: MediaAssetDTO[] } | null>(null);
+
+  // Pop-up Modal Buat / Edit Playlist
+  const [modalOpen, setModalOpen] = useState(false);
   const [editingId, setEditingId] = useState<string | null>(null);
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
   const [isActive, setIsActive] = useState(true);
   const [draftItems, setDraftItems] = useState<DraftItem[]>([]);
   const [saving, setSaving] = useState(false);
+
+  // Opsi 1-langkah: Langsung Tayangkan ke TV & Zona saat buat playlist baru
+  const [publishNow, setPublishNow] = useState(false);
+  const [pubDeviceId, setPubDeviceId] = useState('');
+  const [pubZoneId, setPubZoneId] = useState('');
 
   const [search, setSearch] = useState('');
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'ACTIVE' | 'INACTIVE'>('ALL');
@@ -57,15 +76,20 @@ export default function PlaylistsPage() {
   }, [playlists, search, statusFilter]);
 
   const sel = useTableSelection(filteredPlaylists, 20);
+  const pubDevice = devices.find((d) => d.id === pubDeviceId) || null;
 
   async function loadAll() {
     try {
-      const [p, m] = await Promise.all([
+      const [p, m, d, l] = await Promise.all([
         apiFetch<{ items: PlaylistDTO[] }>('/api/v1/playlists'),
         apiFetch<{ items: MediaAssetDTO[] }>('/api/v1/media'),
+        apiFetch<{ items: DeviceSummaryDTO[] }>('/api/v1/devices'),
+        apiFetch<{ items: ScreenLayoutDTO[] }>('/api/v1/layouts'),
       ]);
       setPlaylists(p.items);
       setMediaList(m.items);
+      setDevices(d.items);
+      setLayouts(l.items);
     } catch (err) {
       toast.error(err instanceof ApiClientError ? err.message : 'Gagal memuat playlist.');
     }
@@ -99,12 +123,30 @@ export default function PlaylistsPage() {
     });
   }
 
-  function resetForm() {
+  function closeModal() {
+    setModalOpen(false);
     setEditingId(null);
     setName('');
     setDescription('');
     setIsActive(true);
     setDraftItems([]);
+    setPublishNow(false);
+    setPubDeviceId('');
+    setPubZoneId('');
+  }
+
+  function openCreate() {
+    setEditingId(null);
+    setName('');
+    setDescription('');
+    setIsActive(true);
+    setDraftItems([]);
+    setPublishNow(false);
+    const firstDev = devices[0];
+    setPubDeviceId(firstDev?.id || '');
+    const devLayout = layouts.find((l) => l.id === firstDev?.layoutId) || layouts[0];
+    setPubZoneId(devLayout?.zones[0]?.id || '');
+    setModalOpen(true);
   }
 
   function startEdit(p: PlaylistDTO) {
@@ -120,13 +162,18 @@ export default function PlaylistsPage() {
         transition: it.transition,
       })),
     );
-    window.scrollTo({ top: 0, behavior: 'smooth' });
+    setPublishNow(false);
+    setModalOpen(true);
   }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
     if (draftItems.length === 0) {
       toast.warning('Pilih minimal 1 media untuk dimasukkan ke playlist.');
+      return;
+    }
+    if (!editingId && publishNow && !pubZoneId) {
+      toast.warning('Pilih zona layar tujuan tayang terlebih dahulu.');
       return;
     }
     setSaving(true);
@@ -140,16 +187,30 @@ export default function PlaylistsPage() {
         durationSeconds: it.durationSeconds,
         transition: it.transition,
       })),
+      ...(!editingId && publishNow
+        ? {
+            publish: {
+              deviceId: pubDeviceId || null,
+              zoneId: pubZoneId,
+              startTime: '00:00',
+              endTime: '23:59',
+            },
+          }
+        : {}),
     };
     try {
       if (editingId) {
         await apiJson(`/api/v1/playlists/${editingId}`, 'PUT', payload);
-        toast.success(`Playlist "${name}" diperbarui (versi naik & sinyal SSE dikirim ke TV).`);
+        toast.success(`Playlist "${name}" diperbarui & TV terkait langsung sinkron.`);
       } else {
         await apiJson('/api/v1/playlists', 'POST', payload);
-        toast.success(`Playlist "${name}" berhasil dibuat.`);
+        toast.success(
+          publishNow
+            ? `Playlist "${name}" dibuat & langsung masuk antrian tayang TV!`
+            : `Playlist "${name}" berhasil dibuat.`,
+        );
       }
-      resetForm();
+      closeModal();
       await loadAll();
     } catch (err) {
       toast.error(err instanceof ApiClientError ? err.message : 'Gagal menyimpan playlist.');
@@ -178,7 +239,7 @@ export default function PlaylistsPage() {
     try {
       await apiJson(`/api/v1/playlists/${p.id}`, 'DELETE');
       if (detail?.id === p.id) setDetail(null);
-      if (editingId === p.id) resetForm();
+      if (editingId === p.id) closeModal();
       toast.success(`Playlist "${p.name}" dihapus.`);
       await loadAll();
     } catch (err) {
@@ -198,7 +259,7 @@ export default function PlaylistsPage() {
     try {
       const res = await apiJson<{ deletedCount: number }>('/api/v1/playlists/bulk-delete', 'POST', { ids });
       if (detail && ids.includes(detail.id)) setDetail(null);
-      if (editingId && ids.includes(editingId)) resetForm();
+      if (editingId && ids.includes(editingId)) closeModal();
       sel.clearSelection();
       toast.success(`${res.deletedCount} playlist dihapus.`);
       await loadAll();
@@ -213,190 +274,16 @@ export default function PlaylistsPage() {
     <div className="space-y-5 sm:space-y-6">
       <PageHeader
         title="Playlists & Urutan Tayang"
-        description="Buat, edit urutan, atur durasi per slide, dan pantau pemakaian playlist di jadwal/TV."
+        description="Susun kumpulan media, atur durasi tiap slide di playlist, dan langsung tayangkan ke zona TV."
+        actions={
+          <Button variant="primary" onClick={openCreate}>
+            <Plus className="h-4 w-4" />
+            Buat Playlist Baru
+          </Button>
+        }
       />
 
-      <div className="grid grid-cols-1 gap-5 lg:grid-cols-2">
-        <Card>
-          <CardHeader
-            title={editingId ? 'Edit Playlist' : 'Buat Playlist Baru'}
-            subtitle={editingId ? 'Versi otomatis naik +1 & TV terkait langsung sinkron' : 'Klik media di bawah untuk menyusun urutan tayang'}
-            action={
-              editingId && (
-                <Button size="sm" onClick={resetForm}>
-                  Batal Edit
-                </Button>
-              )
-            }
-          />
-          <form onSubmit={handleSubmit} className="p-4 sm:p-5 space-y-4">
-            <Field label="Nama Playlist">
-              <input
-                type="text"
-                required
-                className={inputClass}
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                placeholder="Promo Weekend Club House"
-              />
-            </Field>
-            <Field label="Deskripsi (opsional)">
-              <input
-                type="text"
-                className={inputClass}
-                value={description}
-                onChange={(e) => setDescription(e.target.value)}
-                placeholder="Diputar di zona atas setiap Sabtu-Minggu"
-              />
-            </Field>
-
-            {editingId && (
-              <label className="flex items-center gap-2 text-xs font-medium text-[#3e4853] cursor-pointer">
-                <input type="checkbox" checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
-                Playlist aktif (boleh tayang di TV)
-              </label>
-            )}
-
-            <div>
-              <div className="text-xs font-semibold text-[#3e4853] mb-1.5">Tambah Media:</div>
-              <div className="flex flex-wrap gap-1.5 max-h-36 overflow-y-auto rounded-lg border border-[#e5e9f2] bg-[#f8f9fa] p-2.5">
-                {mediaList.length === 0 ? (
-                  <span className="text-xs text-[#8996a4]">Belum ada media. Upload dulu di menu Media.</span>
-                ) : (
-                  mediaList.map((m) => (
-                    <Button key={m.id} type="button" size="sm" onClick={() => addMediaToDraft(m)}>
-                      <Plus className="h-3 w-3" />
-                      {m.title}
-                    </Button>
-                  ))
-                )}
-              </div>
-            </div>
-
-            <div>
-              <div className="text-xs font-semibold text-[#3e4853] mb-1.5">Urutan Item ({draftItems.length}):</div>
-              {draftItems.length === 0 ? (
-                <div className="text-xs text-[#8996a4]">Belum ada item dipilih.</div>
-              ) : (
-                <div className="space-y-2">
-                  {draftItems.map((it, idx) => (
-                    <div key={idx} className="flex flex-wrap sm:flex-nowrap items-center gap-2 rounded-lg border border-[#e5e9f2] px-2.5 py-2 text-xs">
-                      <span className="font-bold text-[#7267ef]">#{idx + 1}</span>
-                      <span className="flex-1 font-medium text-[#1c232f] truncate min-w-[100px]">{it.title}</span>
-                      <div className="flex items-center gap-1">
-                        <input
-                          type="number"
-                          min={1}
-                          value={it.durationSeconds}
-                          onChange={(e) => {
-                            const val = Number(e.target.value || 10);
-                            setDraftItems((prev) => prev.map((x, i) => (i === idx ? { ...x, durationSeconds: val } : x)));
-                          }}
-                          className="w-14 rounded border border-[#dbe0e5] px-1.5 py-1 text-xs"
-                          title="Durasi (detik)"
-                        />
-                        <select
-                          value={it.transition}
-                          onChange={(e) => {
-                            const val = e.target.value as TransitionType;
-                            setDraftItems((prev) => prev.map((x, i) => (i === idx ? { ...x, transition: val } : x)));
-                          }}
-                          className="rounded border border-[#dbe0e5] px-1.5 py-1 text-xs bg-white"
-                        >
-                          <option value="CROSSFADE">FADE</option>
-                          <option value="CUT">CUT</option>
-                        </select>
-                        <button type="button" onClick={() => moveDraft(idx, -1)} className="p-1 text-[#6c757d] hover:text-[#1c232f] cursor-pointer" title="Geser naik">
-                          <ArrowUp className="h-3.5 w-3.5" />
-                        </button>
-                        <button type="button" onClick={() => moveDraft(idx, 1)} className="p-1 text-[#6c757d] hover:text-[#1c232f] cursor-pointer" title="Geser turun">
-                          <ArrowDown className="h-3.5 w-3.5" />
-                        </button>
-                        <button
-                          type="button"
-                          onClick={() => setDraftItems((prev) => prev.filter((_, i) => i !== idx))}
-                          className="p-1 text-[#ea4d4d] hover:text-[#b92c2c] cursor-pointer"
-                          title="Hapus item"
-                        >
-                          <X className="h-3.5 w-3.5" />
-                        </button>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-              )}
-            </div>
-
-            <div className="flex gap-2">
-              <Button type="submit" variant={editingId ? 'success' : 'primary'} disabled={saving}>
-                {saving ? 'Menyimpan...' : editingId ? 'Simpan Perubahan' : 'Simpan Playlist'}
-              </Button>
-              {editingId && (
-                <Button type="button" onClick={resetForm}>Batal</Button>
-              )}
-            </div>
-          </form>
-        </Card>
-
-        <Card>
-          <CardHeader title="Detail Playlist" subtitle="Klik tombol Detail pada daftar di bawah" />
-          <div className="p-4 sm:p-5">
-            {!detail ? (
-              <div className="h-44 flex items-center justify-center text-sm text-[#8996a4]">
-                Belum ada playlist yang dipilih.
-              </div>
-            ) : (
-              <div className="space-y-4 text-sm">
-                <div>
-                  <div className="flex items-center justify-between gap-2">
-                    <h3 className="text-base font-bold text-[#1c232f]">{detail.name}</h3>
-                    <Badge tone="primary">v{detail.version}</Badge>
-                  </div>
-                  <p className="text-xs text-[#6c757d] mt-0.5">
-                    Total {detail.itemCount} item • {detail.totalDurationSeconds} detik
-                    {detail.createdBy ? ` • oleh ${detail.createdBy.fullName}` : ''}
-                  </p>
-                </div>
-
-                <div className="rounded-lg border border-[#e5e9f2] overflow-hidden">
-                  <table className="w-full text-left text-xs">
-                    <thead className="bg-[#f8f9fa] text-[#5b6b79]">
-                      <tr>
-                        <th className="px-3 py-2">#</th>
-                        <th className="px-3 py-2">Media</th>
-                        <th className="px-3 py-2">Durasi</th>
-                        <th className="px-3 py-2">Transisi</th>
-                      </tr>
-                    </thead>
-                    <tbody className="divide-y divide-[#edf0f5]">
-                      {detail.items.map((it) => (
-                        <tr key={it.id}>
-                          <td className="px-3 py-2">{it.sortOrder + 1}</td>
-                          <td className="px-3 py-2 font-medium text-[#1c232f]">{it.mediaAsset.title}</td>
-                          <td className="px-3 py-2">{it.durationSeconds} dtk</td>
-                          <td className="px-3 py-2">{it.transition}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-
-                <div className="text-xs space-y-1 text-[#5b6b79]">
-                  <div>
-                    <strong>Dipakai di Jadwal:</strong>{' '}
-                    {(detail.usedInSchedules || []).map((s) => `${s.name} (${s.zone})`).join(', ') || 'Belum ada'}
-                  </div>
-                  <div>
-                    <strong>Fallback TV:</strong>{' '}
-                    {(detail.usedAsFallbackByDevices || []).map((d) => d.name).join(', ') || 'Tidak ada'}
-                  </div>
-                </div>
-              </div>
-            )}
-          </div>
-        </Card>
-      </div>
-
+      {/* DAFTAR PLAYLIST LANGSUNG DI ATAS */}
       <Card>
         <CardHeader
           title="Daftar Playlist"
@@ -505,7 +392,7 @@ export default function PlaylistsPage() {
                 )}
                 <th className="px-5 py-3">Nama Playlist</th>
                 <th className="px-4 py-3">Versi</th>
-                <th className="px-4 py-3">Item &amp; Durasi</th>
+                <th className="px-4 py-3">Item &amp; Total Durasi</th>
                 <th className="px-4 py-3">Status</th>
                 <th className="px-5 py-3 text-right">Aksi</th>
               </tr>
@@ -562,6 +449,309 @@ export default function PlaylistsPage() {
         </div>
         <Pager page={sel.page} totalPages={sel.totalPages} total={filteredPlaylists.length} onChange={sel.setPage} />
       </Card>
+
+      {/* POP-UP MODAL BUAT / EDIT PLAYLIST */}
+      {modalOpen && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#131920]/60 p-4">
+          <div className="w-full max-w-2xl max-h-[90dvh] overflow-y-auto rounded-2xl bg-white border border-[#e5e9f2] shadow-2xl">
+            <div className="flex items-center justify-between border-b border-[#edf0f5] px-6 py-4">
+              <div>
+                <h3 className="text-base font-bold text-[#1c232f]">{editingId ? 'Edit Playlist' : 'Buat Playlist Baru'}</h3>
+                <p className="text-xs text-[#6c757d]">Pilih media, atur durasi tayang (detik) &amp; urutan slide di sini</p>
+              </div>
+              <button onClick={closeModal} className="p-1 text-[#8996a4] hover:text-[#1c232f] cursor-pointer">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <form onSubmit={handleSubmit} className="p-6 space-y-4">
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <Field label="Nama Playlist">
+                  <input
+                    type="text"
+                    required
+                    className={inputClass}
+                    value={name}
+                    onChange={(e) => setName(e.target.value)}
+                    placeholder="Promo Weekend Club House"
+                  />
+                </Field>
+                <Field label="Deskripsi (opsional)">
+                  <input
+                    type="text"
+                    className={inputClass}
+                    value={description}
+                    onChange={(e) => setDescription(e.target.value)}
+                    placeholder="Diputar di zona atas setiap Sabtu-Minggu"
+                  />
+                </Field>
+              </div>
+
+              {editingId && (
+                <label className="flex items-center gap-2 text-xs font-medium text-[#3e4853] cursor-pointer">
+                  <input type="checkbox" className={checkboxClass} checked={isActive} onChange={(e) => setIsActive(e.target.checked)} />
+                  Playlist aktif (boleh tayang di TV)
+                </label>
+              )}
+
+              <div>
+                <div className="text-xs font-semibold text-[#3e4853] mb-1.5">1. Klik Media untuk Menambahkan ke Playlist:</div>
+                <div className="flex flex-wrap gap-1.5 max-h-32 overflow-y-auto rounded-lg border border-[#e5e9f2] bg-[#f8f9fa] p-2.5">
+                  {mediaList.length === 0 ? (
+                    <span className="text-xs text-[#8996a4]">Belum ada media. Upload dulu di menu Media.</span>
+                  ) : (
+                    mediaList.map((m) => (
+                      <div key={m.id} className="inline-flex items-center rounded-lg border border-[#dbe0e5] bg-white overflow-hidden">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewAssets({ assets: [m] })}
+                          className="p-1.5 hover:bg-[#f0effd] text-[#5b6b79] hover:text-[#7267ef] border-r border-[#edf0f5] cursor-pointer"
+                          title={`Preview ${m.title}`}
+                        >
+                          <Eye className="h-3.5 w-3.5" />
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => addMediaToDraft(m)}
+                          className="inline-flex items-center gap-1 px-2 py-1 text-xs font-medium text-[#1c232f] hover:bg-[#f8f9fa] cursor-pointer"
+                        >
+                          <Plus className="h-3 w-3 text-[#7267ef]" />
+                          {m.title}
+                        </button>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              <div>
+                <div className="flex flex-wrap items-center justify-between gap-2 mb-1.5">
+                  <div className="text-xs font-semibold text-[#3e4853]">
+                    2. Urutan &amp; Durasi Tayang per Media ({draftItems.length} item):
+                  </div>
+                  {draftItems.length > 0 && (() => {
+                    const totalSec = draftItems.reduce((sum, x) => sum + (Number(x.durationSeconds) || 0), 0);
+                    const mins = Math.floor(totalSec / 60);
+                    const rem = totalSec % 60;
+                    const label = mins > 0 ? `${mins}m ${rem}dtk` : `${totalSec} detik`;
+                    return (
+                      <Badge tone="primary">Total 1 putaran: {label}</Badge>
+                    );
+                  })()}
+                </div>
+                {draftItems.length === 0 ? (
+                  <div className="text-xs text-[#8996a4] rounded-lg border border-dashed border-[#dbe0e5] p-4 text-center">
+                    Belum ada media dipilih.
+                  </div>
+                ) : (
+                  <div className="space-y-2 max-h-48 overflow-y-auto pr-0.5">
+                    {draftItems.map((it, idx) => {
+                      const fullAsset = mediaList.find((m) => m.id === it.mediaAssetId);
+                      return (
+                      <div key={idx} className="flex flex-wrap sm:flex-nowrap items-center gap-2 rounded-lg border border-[#e5e9f2] px-2.5 py-2 text-xs">
+                        <span className="font-bold text-[#7267ef]">#{idx + 1}</span>
+                        {fullAsset && (
+                          <button
+                            type="button"
+                            onClick={() => setPreviewAssets({ assets: [fullAsset] })}
+                            className="p-1 rounded hover:bg-[#f0effd] text-[#5b6b79] hover:text-[#7267ef] cursor-pointer"
+                            title="Preview media"
+                          >
+                            <Eye className="h-3.5 w-3.5" />
+                          </button>
+                        )}
+                        <span className="flex-1 font-medium text-[#1c232f] truncate min-w-[100px]">{it.title}</span>
+                        <div className="flex items-center gap-1">
+                          <input
+                            type="number"
+                            min={1}
+                            value={it.durationSeconds}
+                            onChange={(e) => {
+                              const val = Number(e.target.value || 10);
+                              setDraftItems((prev) => prev.map((x, i) => (i === idx ? { ...x, durationSeconds: val } : x)));
+                            }}
+                            className="w-16 rounded border border-[#dbe0e5] px-1.5 py-1 text-xs"
+                            title="Durasi tayang (detik)"
+                          />
+                          <span className="text-[11px] text-[#6c757d]">dtk</span>
+                          <select
+                            value={it.transition}
+                            onChange={(e) => {
+                              const val = e.target.value as TransitionType;
+                              setDraftItems((prev) => prev.map((x, i) => (i === idx ? { ...x, transition: val } : x)));
+                            }}
+                            className="rounded border border-[#dbe0e5] px-1.5 py-1 text-xs bg-white"
+                          >
+                            <option value="CROSSFADE">FADE</option>
+                            <option value="CUT">CUT</option>
+                          </select>
+                          <button type="button" onClick={() => moveDraft(idx, -1)} className="p-1 text-[#6c757d] hover:text-[#1c232f] cursor-pointer" title="Geser naik">
+                            <ArrowUp className="h-3.5 w-3.5" />
+                          </button>
+                          <button type="button" onClick={() => moveDraft(idx, 1)} className="p-1 text-[#6c757d] hover:text-[#1c232f] cursor-pointer" title="Geser turun">
+                            <ArrowDown className="h-3.5 w-3.5" />
+                          </button>
+                          <button
+                            type="button"
+                            onClick={() => setDraftItems((prev) => prev.filter((_, i) => i !== idx))}
+                            className="p-1 text-[#ea4d4d] hover:text-[#b92c2c] cursor-pointer"
+                            title="Hapus item"
+                          >
+                            <X className="h-3.5 w-3.5" />
+                          </button>
+                        </div>
+                      </div>
+                      );
+                    })}
+                  </div>
+                )}
+              </div>
+
+              {/* 1-STEP PUBLISH LANGSUNG KE TV & ZONA */}
+              {!editingId && (
+                <div className="rounded-xl border border-[#e5e9f2] bg-[#f8f9fa] p-3.5 space-y-3">
+                  <label className="flex items-center gap-2 text-xs font-semibold text-[#1c232f] cursor-pointer">
+                    <input
+                      type="checkbox"
+                      className={checkboxClass}
+                      checked={publishNow}
+                      onChange={(e) => setPublishNow(e.target.checked)}
+                    />
+                    Langsung masukkan ke antrian tayang TV &amp; Zona (tanpa perlu buka menu Jadwal)
+                  </label>
+                  {publishNow && (
+                    <div className="space-y-3 pt-1">
+                      <Field label="Target TV Kiosk">
+                        <select
+                          className={inputClass}
+                          value={pubDeviceId}
+                          onChange={(e) => {
+                            const id = e.target.value;
+                            setPubDeviceId(id);
+                            const dev = devices.find((d) => d.id === id);
+                            const devLayout = layouts.find((l) => l.id === dev?.layoutId);
+                            if (devLayout?.zones[0]?.id) setPubZoneId(devLayout.zones[0].id);
+                          }}
+                        >
+                          <option value="">Semua TV (Broadcast)</option>
+                          {devices.map((d) => (
+                            <option key={d.id} value={d.id}>
+                              {d.name} ({d.layoutMode})
+                            </option>
+                          ))}
+                        </select>
+                      </Field>
+                      <Field label="Pilih Zona Layar (Klik Icon)">
+                        <ZoneVisualPicker
+                          layouts={layouts}
+                          value={pubZoneId}
+                          filterLayoutId={pubDevice?.layoutId || null}
+                          onChange={setPubZoneId}
+                        />
+                      </Field>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 pt-3 border-t border-[#edf0f5]">
+                <Button type="button" onClick={closeModal}>Batal</Button>
+                <Button type="submit" variant={editingId ? 'success' : 'primary'} disabled={saving}>
+                  {saving ? 'Menyimpan...' : editingId ? 'Simpan Perubahan' : publishNow ? 'Simpan & Tayangkan' : 'Simpan Playlist'}
+                </Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* POP-UP MODAL DETAIL PLAYLIST */}
+      {detail && (
+        <div className="fixed inset-0 z-[70] flex items-center justify-center bg-[#131920]/60 p-4">
+          <div className="w-full max-w-lg max-h-[88dvh] overflow-y-auto rounded-2xl bg-white border border-[#e5e9f2] shadow-2xl p-6 space-y-4">
+            <div className="flex items-start justify-between gap-2">
+              <div>
+                <div className="flex items-center gap-2">
+                  <h3 className="text-base font-bold text-[#1c232f]">{detail.name}</h3>
+                  <Badge tone="primary">v{detail.version}</Badge>
+                </div>
+                <p className="text-xs text-[#6c757d] mt-0.5">
+                  Total {detail.itemCount} item • {detail.totalDurationSeconds} detik
+                  {detail.createdBy ? ` • oleh ${detail.createdBy.fullName}` : ''}
+                </p>
+              </div>
+              <button onClick={() => setDetail(null)} className="p-1 text-[#8996a4] hover:text-[#1c232f] cursor-pointer">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="rounded-lg border border-[#e5e9f2] overflow-hidden">
+              <table className="w-full text-left text-xs">
+                <thead className="bg-[#f8f9fa] text-[#5b6b79]">
+                  <tr>
+                    <th className="px-3 py-2">#</th>
+                    <th className="px-3 py-2">Media</th>
+                    <th className="px-3 py-2">Durasi</th>
+                    <th className="px-3 py-2">Transisi</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-[#edf0f5]">
+                  {detail.items.map((it) => (
+                    <tr key={it.id} className="hover:bg-[#f8f9fc]">
+                      <td className="px-3 py-2">{it.sortOrder + 1}</td>
+                      <td className="px-3 py-2 font-medium text-[#1c232f]">
+                        <button
+                          type="button"
+                          onClick={() => setPreviewAssets({ title: detail.name, assets: [it.mediaAsset] })}
+                          className="inline-flex items-center gap-1.5 text-left hover:text-[#7267ef] cursor-pointer"
+                        >
+                          <Eye className="h-3.5 w-3.5 text-[#7267ef] shrink-0" />
+                          <span>{it.mediaAsset.title}</span>
+                        </button>
+                      </td>
+                      <td className="px-3 py-2">{it.durationSeconds} dtk</td>
+                      <td className="px-3 py-2">{it.transition}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <div className="text-xs space-y-1 text-[#5b6b79]">
+              <div>
+                <strong>Dipakai di Jadwal:</strong>{' '}
+                {(detail.usedInSchedules || []).map((s) => `${s.name} (${s.zone})`).join(', ') || 'Belum ada'}
+              </div>
+              <div>
+                <strong>Fallback TV:</strong>{' '}
+                {(detail.usedAsFallbackByDevices || []).map((d) => d.name).join(', ') || 'Tidak ada'}
+              </div>
+            </div>
+
+            <div className="flex justify-end gap-2 pt-2 border-t border-[#edf0f5]">
+              <Button onClick={() => setDetail(null)}>Tutup</Button>
+              <Button
+                variant="primary"
+                onClick={() => {
+                  const p = detail;
+                  setDetail(null);
+                  startEdit(p);
+                }}
+              >
+                Edit Playlist
+              </Button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {previewAssets && (
+        <MediaPreviewModal
+          assets={previewAssets.assets}
+          title={previewAssets.title}
+          onClose={() => setPreviewAssets(null)}
+        />
+      )}
     </div>
   );
 }

@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { recordActivityLog } from '@/server/activity-log';
 import { requireAdminSession } from '@/server/auth-guard';
 import { apiError, apiOk } from '@/server/http';
 import { prisma } from '@/server/prisma';
@@ -69,13 +70,20 @@ export async function POST(
     });
   }
 
-  await prisma.deviceLog.create({
-    data: {
-      deviceId: id,
-      level: 'INFO',
-      eventType: 'REMOTE_COMMAND',
-      message: `${auth.user.role} ${auth.user.email} mengirim perintah ${command}.`,
-    },
+  const commandHumanMap: Record<string, string> = {
+    SYNC_MANIFEST: 'Sinkronisasi Paksa Konten',
+    RELOAD_PLAYER: 'Muat Ulang Layar Player',
+    CLEAR_CACHE: 'Bersihkan Cache Offline',
+    UNPAIR_DEVICE: 'Putus Pairing TV',
+  };
+
+  await recordActivityLog({
+    deviceId: id,
+    source: 'CMS',
+    actorEmail: auth.user.email,
+    level: command === 'UNPAIR_DEVICE' ? 'WARN' : 'INFO',
+    eventType: 'REMOTE_COMMAND',
+    message: `${auth.user.role} (${auth.user.email}) mengirim perintah "${commandHumanMap[command] || command}" ke TV "${device.name}".`,
   });
 
   return apiOk({

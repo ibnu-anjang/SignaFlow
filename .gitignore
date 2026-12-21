@@ -49,6 +49,8 @@ next-env.d.ts
 # OS & IDE specific files
 .DS_Store
 Thumbs.db
+SignaFlowLauncher.exe
+SignaFlowLauncher.new.exe
 
 # Private handover / internal notes (NEVER commit)
 PRIVATE-HANDOVER-*

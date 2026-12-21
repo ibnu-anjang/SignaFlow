@@ -28,5 +28,9 @@ Makefile
 start.sh
 stop.sh
 *.bat
+*.ps1
+*.vbs
+*.cs
+SignaFlowLauncher*.exe
 desktop-kiosk
 PRIVATE-HANDOVER-*

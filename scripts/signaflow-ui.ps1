@@ -32,6 +32,34 @@ $logFile = Join-Path $env:TEMP 'signaflow-ui-action.log'
         Background="#111622"
         Foreground="#F1F5F9"
         FontFamily="Segoe UI">
+  <Window.Resources>
+    <Style TargetType="Button">
+      <Setter Property="Template">
+        <Setter.Value>
+          <ControlTemplate TargetType="Button">
+            <Border x:Name="BtnBorder"
+                    Background="{TemplateBinding Background}"
+                    BorderBrush="{TemplateBinding BorderBrush}"
+                    BorderThickness="{TemplateBinding BorderThickness}"
+                    CornerRadius="10">
+              <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+            </Border>
+            <ControlTemplate.Triggers>
+              <Trigger Property="IsMouseOver" Value="True">
+                <Setter TargetName="BtnBorder" Property="Opacity" Value="0.86"/>
+              </Trigger>
+              <Trigger Property="IsPressed" Value="True">
+                <Setter TargetName="BtnBorder" Property="Opacity" Value="0.72"/>
+              </Trigger>
+              <Trigger Property="IsEnabled" Value="False">
+                <Setter TargetName="BtnBorder" Property="Opacity" Value="0.45"/>
+              </Trigger>
+            </ControlTemplate.Triggers>
+          </ControlTemplate>
+        </Setter.Value>
+      </Setter>
+    </Style>
+  </Window.Resources>
   <Grid Margin="22">
     <Grid.RowDefinitions>
       <RowDefinition Height="Auto"/>
@@ -81,23 +109,13 @@ $logFile = Join-Path $env:TEMP 'signaflow-ui-action.log'
         <ColumnDefinition Width="*"/>
       </Grid.ColumnDefinitions>
 
-      <Border Grid.Row="0" Grid.Column="0" CornerRadius="10" Background="#7267EF" Margin="0,0,0,10">
-        <Button x:Name="BtnOpenCms" Content="Buka Dashboard CMS" Height="44" Background="Transparent" BorderThickness="0" Foreground="#FFFFFF" FontWeight="Bold" FontSize="14" Cursor="Hand"/>
-      </Border>
-      <Border Grid.Row="0" Grid.Column="2" CornerRadius="10" Background="#1E293B" BorderBrush="#557267EF" BorderThickness="1" Margin="0,0,0,10">
-        <Button x:Name="BtnOpenKiosk" Content="Buka Layar TV Kiosk" Height="44" Background="Transparent" BorderThickness="0" Foreground="#E2E8F0" FontWeight="SemiBold" FontSize="14" Cursor="Hand"/>
-      </Border>
+      <Button x:Name="BtnOpenCms" Grid.Row="0" Grid.Column="0" Content="Buka Dashboard CMS" Height="44" Background="#7267EF" BorderThickness="0" Foreground="#FFFFFF" FontWeight="Bold" FontSize="14" Cursor="Hand" Margin="0,0,0,10"/>
+      <Button x:Name="BtnOpenKiosk" Grid.Row="0" Grid.Column="2" Content="Buka Layar TV Kiosk" Height="44" Background="#1E293B" BorderBrush="#557267EF" BorderThickness="1" Foreground="#E2E8F0" FontWeight="SemiBold" FontSize="14" Cursor="Hand" Margin="0,0,0,10"/>
 
-      <Border Grid.Row="1" Grid.Column="0" CornerRadius="10" Background="#14532D" BorderBrush="#4434D399" BorderThickness="1" Margin="0,0,0,10">
-        <Button x:Name="BtnStart" Content="Nyalakan Server (Start)" Height="42" Background="Transparent" BorderThickness="0" Foreground="#DCFCE7" FontWeight="SemiBold" FontSize="13.5" Cursor="Hand"/>
-      </Border>
-      <Border Grid.Row="1" Grid.Column="2" CornerRadius="10" Background="#4C1D24" BorderBrush="#66FB7185" BorderThickness="1" Margin="0,0,0,10">
-        <Button x:Name="BtnStop" Content="Matikan Server (Stop)" Height="42" Background="Transparent" BorderThickness="0" Foreground="#FFE4E6" FontWeight="SemiBold" FontSize="13.5" Cursor="Hand"/>
-      </Border>
+      <Button x:Name="BtnStart" Grid.Row="1" Grid.Column="0" Content="Nyalakan Server (Start)" Height="42" Background="#14532D" BorderBrush="#4434D399" BorderThickness="1" Foreground="#DCFCE7" FontWeight="SemiBold" FontSize="13.5" Cursor="Hand" Margin="0,0,0,10"/>
+      <Button x:Name="BtnStop" Grid.Row="1" Grid.Column="2" Content="Matikan Server (Stop)" Height="42" Background="#4C1D24" BorderBrush="#66FB7185" BorderThickness="1" Foreground="#FFE4E6" FontWeight="SemiBold" FontSize="13.5" Cursor="Hand" Margin="0,0,0,10"/>
 
-      <Border Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3" CornerRadius="10" Background="#1B2332" BorderBrush="#33FFFFFF" BorderThickness="1">
-        <Button x:Name="BtnUpdate" Content="Update &amp; Rebuild dari Git" Height="40" Background="Transparent" BorderThickness="0" Foreground="#E2E8F0" FontWeight="SemiBold" FontSize="13.5" Cursor="Hand"/>
-      </Border>
+      <Button x:Name="BtnUpdate" Grid.Row="2" Grid.Column="0" Grid.ColumnSpan="3" Content="Update &amp; Rebuild dari Git" Height="40" Background="#1B2332" BorderBrush="#33FFFFFF" BorderThickness="1" Foreground="#E2E8F0" FontWeight="SemiBold" FontSize="13.5" Cursor="Hand"/>
     </Grid>
 
     <!-- Live Output Log -->
@@ -112,9 +130,7 @@ $logFile = Join-Path $env:TEMP 'signaflow-ui-action.log'
         <ColumnDefinition Width="Auto"/>
       </Grid.ColumnDefinitions>
       <TextBlock x:Name="BusyHintText" Grid.Column="0" VerticalAlignment="Center" Text="Menutup jendela ini tidak mematikan server." FontSize="12.5" Foreground="#64748B"/>
-      <Border Grid.Column="1" CornerRadius="8" Background="#1E293B" BorderBrush="#33FFFFFF" BorderThickness="1">
-        <Button x:Name="BtnClose" Content="Tutup Jendela" Width="130" Height="38" Background="Transparent" BorderThickness="0" Foreground="#F8FAFC" FontWeight="SemiBold" FontSize="13" Cursor="Hand"/>
-      </Border>
+      <Button x:Name="BtnClose" Grid.Column="1" Content="Tutup Jendela" Width="130" Height="38" Background="#1E293B" BorderBrush="#33FFFFFF" BorderThickness="1" Foreground="#F8FAFC" FontWeight="SemiBold" FontSize="13" Cursor="Hand"/>
     </Grid>
   </Grid>
 </Window>

@@ -2,6 +2,8 @@
 setlocal EnableExtensions
 
 cd /d "%~dp0\.."
+set "REPO_DIR=%CD%"
+set "ICON_PATH=%REPO_DIR%\public\signaflow-logo.ico"
 title SignaFlow - Update Server
 
 set "NO_PAUSE=0"
@@ -19,6 +21,7 @@ git fetch origin
 git pull --ff-only
 if errorlevel 1 (
   echo [GAGAL] git pull gagal. Pastikan tidak ada konflik perubahan lokal atau jalankan git status.
+  call :notify_win "Error" "Update SignaFlow Gagal" "git pull gagal. Cek log di launcher atau terminal."
   if "%NO_PAUSE%"=="0" pause
   exit /b 1
 )
@@ -41,6 +44,7 @@ if exist "%~dp0install-desktop.bat" (
 docker info >nul 2>&1
 if errorlevel 1 (
   echo [Info] Update Git selesai ^(%BEFORE_REV% -^> %AFTER_REV%^). Docker Desktop belum aktif.
+  call :notify_win "Info" "Update Git SignaFlow Selesai" "Repo diperbarui ke versi %AFTER_REV% (Docker belum aktif)."
   if "%NO_PAUSE%"=="0" pause
   exit /b 0
 )
@@ -49,6 +53,7 @@ echo ^>^> Rebuild, sinkron skema DB, dan restart container SignaFlow...
 docker compose up -d --build
 if errorlevel 1 (
   echo [GAGAL] Rebuild container Docker gagal.
+  call :notify_win "Error" "Update SignaFlow Gagal" "Rebuild container Docker gagal."
   if "%NO_PAUSE%"=="0" pause
   exit /b 1
 )
@@ -69,11 +74,16 @@ for /L %%I in (1,1,60) do (
 docker image prune -f >nul 2>&1
 echo.
 echo ====================================================
-if /i not "%BEFORE_REV%"=="%AFTER_REV%" (
-  echo   UPDATE BERHASIL! ^(%BEFORE_REV% -^> %AFTER_REV%^)
-) else (
-  echo   SUDAH VERSI TERBARU ^(%AFTER_REV%^)
-)
+if /i not "%BEFORE_REV%"=="%AFTER_REV%" goto :done_updated
+echo   SUDAH VERSI TERBARU ^(%AFTER_REV%^)
+call :notify_win "Info" "SignaFlow Sudah Versi Terbaru" "Versi %AFTER_REV% aktif di https://localhost/dashboard"
+goto :done_footer
+
+:done_updated
+echo   UPDATE BERHASIL! ^(%BEFORE_REV% -^> %AFTER_REV%^)
+call :notify_win "Info" "SignaFlow Berhasil Di-update!" "Versi %BEFORE_REV% -^> %AFTER_REV% aktif di https://localhost/dashboard"
+
+:done_footer
 echo   Healthcheck : %HEALTH_OK%
 echo   Dashboard   : https://localhost/dashboard
 echo   Layar Kiosk : https://localhost/kiosk
@@ -82,3 +92,11 @@ echo.
 docker compose ps -a
 if "%NO_PAUSE%"=="0" pause
 exit /b 0
+
+:notify_win
+set "TIP_ICON=%~1"
+set "TIP_TITLE=%~2"
+set "TIP_MSG=%~3"
+start "" /b powershell -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -Command ^
+  "try { Add-Type -AssemblyName System.Windows.Forms; Add-Type -AssemblyName System.Drawing; $n = New-Object System.Windows.Forms.NotifyIcon; $n.Icon = if (Test-Path '%ICON_PATH%') { New-Object System.Drawing.Icon('%ICON_PATH%') } else { [System.Drawing.SystemIcons]::Information }; $n.Visible = $true; $icon = [System.Windows.Forms.ToolTipIcon]::%TIP_ICON%; $n.ShowBalloonTip(5000, '%TIP_TITLE%', '%TIP_MSG%', $icon); Start-Sleep -Seconds 5; $n.Dispose() } catch {}" >nul 2>&1
+goto :eof

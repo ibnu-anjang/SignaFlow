@@ -56,7 +56,10 @@ powershell -NoProfile -ExecutionPolicy Bypass -Command ^
   "  }" ^
   "}"
 
-if exist "%SystemRoot%\System32\ie4uinit.exe" "%SystemRoot%\System32\ie4uinit.exe" -show >nul 2>&1
+if exist "%SystemRoot%\System32\ie4uinit.exe" (
+  "%SystemRoot%\System32\ie4uinit.exe" -ClearIconCache >nul 2>&1
+  "%SystemRoot%\System32\ie4uinit.exe" -show >nul 2>&1
+)
 
 if "%SILENT%"=="1" exit /b 0
 

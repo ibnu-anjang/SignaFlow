@@ -36,8 +36,9 @@ if /i not "%BEFORE_REV%"=="%AFTER_REV%" (
   echo.
 )
 
-if exist "%~dp0install-desktop.bat" (
-  echo ^>^> Menyinkronkan shortcut Desktop Windows...
+powershell -NoProfile -Command "$d = [Environment]::GetFolderPath('Desktop'); $s = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'; if ((Test-Path (Join-Path $d 'SignaFlow.lnk')) -or (Test-Path (Join-Path $s 'SignaFlow.lnk')) -or (Test-Path '%REPO_DIR%\SignaFlowLauncher.exe')) { exit 0 } else { exit 1 }" >nul 2>&1
+if not errorlevel 1 (
+  echo ^>^> Menyinkronkan ulang launcher ^& shortcut Windows...
   call "%~dp0install-desktop.bat" --silent >nul 2>&1
 )
 

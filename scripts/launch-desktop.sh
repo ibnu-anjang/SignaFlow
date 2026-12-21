@@ -24,6 +24,8 @@ elif command -v gnome-terminal >/dev/null 2>&1; then
   exec gnome-terminal --title="SignaFlow" -- "$MENU_SCRIPT"
 elif command -v kgx >/dev/null 2>&1; then
   exec kgx --title="SignaFlow" -e "$MENU_SCRIPT"
+elif command -v x-terminal-emulator >/dev/null 2>&1; then
+  exec x-terminal-emulator -e "$MENU_SCRIPT"
 else
   exec "$MENU_SCRIPT"
 fi

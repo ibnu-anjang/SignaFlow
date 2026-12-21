@@ -41,6 +41,28 @@ Seluruh dokumen teknis sudah dirapikan dengan bahasa yang santai, jelas, dan tet
 
 ---
 
+## Menjalankan Aplikasi (Windows & Linux)
+
+SignaFlow sudah dilengkapi launcher terpadu untuk **Windows** dan **Linux Desktop / Terminal**:
+
+### Windows (Klik Ganda)
+- **`SignaFlow.bat`** — Launcher GUI pintar (otomatis membangun `SignaFlowLauncher.exe` berikon resmi SignaFlow; menyalakan server otomatis saat mati, menampilkan status live Docker, tombol Dashboard CMS, Layar Kiosk, Start/Stop, dan Update). Gunakan `--cli` untuk mode terminal.
+- **`scripts\install-desktop.bat`** — Pasang shortcut **`SignaFlow.lnk`** berikon resmi di **Desktop & Start Menu Windows** (sekali klik).
+- **`start.bat`** / **`stop.bat`** / **`scripts\update.bat`** — Shortcut langsung untuk menyalakan, mematikan aman (volume DB & media tetap terjaga), dan update + rebuild dari Git dengan notifikasi Windows.
+
+### Linux Desktop & Terminal
+```bash
+./scripts/install-desktop.sh  # Pasang shortcut klik ganda di Desktop & App Launcher
+./scripts/menu.sh             # Menu interaktif status, CMS, Kiosk, Start/Stop, & Update
+./start.sh                    # Nyalakan container & tunggu healthcheck (bisa --build / --no-open)
+./stop.sh                     # Matikan container dengan aman
+./scripts/update.sh           # Pull Git + rebuild Docker + prune image lama
+```
+
+Shortcut **`Makefile`** yang tersedia: `make start`, `make build-start`, `make stop`, `make update`, `make desktop`, `make menu`, `make backup`, `make logs`, `make status`, `make health`, `make check`.
+
+---
+
 ## Teknologi yang Kita Gunakan
 
 * **Aplikasi Utama:** Next.js (App Router, TypeScript) + Node.js 20.

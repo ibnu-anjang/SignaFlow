@@ -1,4 +1,4 @@
-.PHONY: start build-start stop update backup dev-start dev-stop desktop logs status stats health check
+.PHONY: start build-start stop update backup dev-start dev-stop desktop menu logs status stats health check
 
 start:
 	./start.sh
@@ -17,6 +17,9 @@ backup:
 
 desktop:
 	./scripts/install-desktop.sh
+
+menu:
+	./scripts/menu.sh
 
 dev-start:
 	npm run start:dev

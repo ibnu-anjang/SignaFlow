@@ -16,7 +16,7 @@ if [[ -f ".env" ]]; then
   fi
 fi
 KIOSK_URL="${APP_URL}/kiosk"
-ICON_PATH="$(pwd)/public/signaflow-logo.png"
+ICON_PATH="$(pwd)/public/signaflow-app-icon.png"
 
 BUILD_FLAG=""
 OPEN_BROWSER=true

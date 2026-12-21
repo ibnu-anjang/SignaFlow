@@ -3,14 +3,17 @@ set -euo pipefail
 
 REPO_DIR="$(cd "$(dirname "$0")/.." && pwd)"
 APP_DIR="${HOME}/.local/share/applications"
+ICON_DIR="${HOME}/.local/share/icons/hicolor/256x256/apps"
 DESKTOP_DIR="${HOME}/Desktop"
-ICON_PATH="${REPO_DIR}/public/signaflow-logo.png"
+ICON_PATH="${REPO_DIR}/public/signaflow-app-icon.png"
 MENU_SCRIPT="${REPO_DIR}/scripts/menu.sh"
 LAUNCH_SCRIPT="${REPO_DIR}/scripts/launch-desktop.sh"
 
 chmod +x "${REPO_DIR}/start.sh" "${REPO_DIR}/stop.sh" "${REPO_DIR}/scripts/"*.sh
 
-mkdir -p "$APP_DIR"
+mkdir -p "$APP_DIR" "$ICON_DIR"
+cp "$ICON_PATH" "${ICON_DIR}/signaflow.png"
+gtk-update-icon-cache -f "${HOME}/.local/share/icons/hicolor" >/dev/null 2>&1 || true
 
 cat > "${APP_DIR}/signaflow.desktop" <<EOF
 [Desktop Entry]
@@ -23,7 +26,7 @@ Exec=${LAUNCH_SCRIPT}
 Icon=${ICON_PATH}
 Terminal=false
 StartupWMClass=signaflow
-Categories=Utility;Network;
+Categories=Utility;
 Actions=OpenKiosk;StopServer;
 
 [Desktop Action OpenKiosk]
@@ -36,9 +39,13 @@ Exec=${MENU_SCRIPT} --stop
 EOF
 
 chmod +x "${APP_DIR}/signaflow.desktop"
+update-desktop-database "$APP_DIR" >/dev/null 2>&1 || true
 
 if [[ -d "$DESKTOP_DIR" ]]; then
   DESKTOP_FILE="${DESKTOP_DIR}/SignaFlow.desktop"
+  # Hapus dulu agar GNOME Desktop Icons (DING) tidak menahan cache ikon lama
+  rm -f "$DESKTOP_FILE"
+  sleep 0.5
   cp "${APP_DIR}/signaflow.desktop" "$DESKTOP_FILE"
   chmod +x "$DESKTOP_FILE"
   if command -v gio >/dev/null 2>&1; then

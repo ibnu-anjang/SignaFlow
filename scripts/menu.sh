@@ -11,7 +11,7 @@ if [[ -f ".env" ]]; then
     APP_URL="$env_url"
   fi
 fi
-ICON_PATH="${REPO_DIR}/public/signaflow-logo.png"
+ICON_PATH="${REPO_DIR}/public/signaflow-app-icon.png"
 
 notify_user() {
   local title="$1"

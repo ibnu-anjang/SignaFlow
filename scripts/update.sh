@@ -3,7 +3,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")/.."
 REPO_DIR="$(pwd)"
-ICON_PATH="${REPO_DIR}/public/signaflow-logo.png"
+ICON_PATH="${REPO_DIR}/public/signaflow-app-icon.png"
 
 if [[ ! -f ".env" && -f ".env.example" ]]; then
   cp .env.example .env
